@@ -1,0 +1,14 @@
+management:
+  endpoint:
+    health:
+      show-details: always
+
+velora:
+  security:
+    refresh-cookie:
+      secure: ${VELORA_REFRESH_COOKIE_SECURE:false}
+
+logging:
+  level:
+    com.velora: DEBUG
+    org.flywaydb: INFO
