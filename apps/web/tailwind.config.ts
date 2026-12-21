@@ -6,13 +6,31 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        velora: {
-          navy: "#0B1120",
-          charcoal: "#111827",
-          slate: "#1E293B",
-          teal: "#0D9488",
-          "teal-light": "#14B8A6",
-          emerald: "#10B981",
+        canvas: "var(--v-canvas)",
+        surface: "var(--v-surface)",
+        subtle: "var(--v-subtle)",
+        hairline: "var(--v-border)",
+        "hairline-strong": "var(--v-border-strong)",
+        ink: {
+          DEFAULT: "var(--v-ink)",
+          secondary: "var(--v-ink-secondary)",
+          muted: "var(--v-ink-muted)",
+        },
+        sage: {
+          DEFAULT: "var(--v-sage)",
+          strong: "var(--v-sage-strong)",
+          soft: "var(--v-sage-soft)",
+          contrast: "var(--v-sage-contrast)",
+        },
+        terracotta: {
+          DEFAULT: "var(--v-terracotta)",
+          soft: "var(--v-terracotta-soft)",
+        },
+        positive: "var(--v-positive)",
+        warning: "var(--v-warning)",
+        danger: {
+          DEFAULT: "var(--v-danger)",
+          soft: "var(--v-danger-soft)",
         },
       },
       fontFamily: {
@@ -27,7 +45,8 @@ const config: Config = {
         ],
       },
       boxShadow: {
-        card: "0 1px 2px 0 rgba(15, 23, 42, 0.04), 0 1px 3px 0 rgba(15, 23, 42, 0.06)",
+        subtle: "0 1px 2px 0 rgba(36, 39, 34, 0.04)",
+        overlay: "0 12px 32px -8px rgba(36, 39, 34, 0.16)",
       },
     },
   },

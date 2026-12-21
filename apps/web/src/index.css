@@ -3,13 +3,91 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --v-canvas: #f7f6f2;
+    --v-surface: #ffffff;
+    --v-subtle: #f0eee8;
+    --v-border: #e5e2d9;
+    --v-border-strong: #d5d1c6;
+    --v-ink: #242722;
+    --v-ink-secondary: #5c6058;
+    --v-ink-muted: #7a7e75;
+    --v-sage: #5e7161;
+    --v-sage-strong: #4f6052;
+    --v-sage-soft: #eaefe9;
+    --v-sage-contrast: #ffffff;
+    --v-terracotta: #b8785e;
+    --v-terracotta-soft: #f5ece7;
+    --v-positive: #4d6b53;
+    --v-warning: #9a6e29;
+    --v-danger: #9e4f45;
+    --v-danger-soft: #f8ecea;
+    color-scheme: light;
+  }
+
+  .dark {
+    --v-canvas: #161815;
+    --v-surface: #1d201c;
+    --v-subtle: #252923;
+    --v-border: #2e332b;
+    --v-border-strong: #3d433a;
+    --v-ink: #f2f0ea;
+    --v-ink-secondary: #b9b8af;
+    --v-ink-muted: #8c8d83;
+    --v-sage: #8fa391;
+    --v-sage-strong: #a2b4a4;
+    --v-sage-soft: #242e25;
+    --v-sage-contrast: #161815;
+    --v-terracotta: #ce967e;
+    --v-terracotta-soft: #332520;
+    --v-positive: #8ba88e;
+    --v-warning: #d0a75e;
+    --v-danger: #cf7f75;
+    --v-danger-soft: #312321;
+    color-scheme: dark;
+  }
+
   html {
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    background-color: var(--v-canvas);
+    color: var(--v-ink);
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-velora-navy dark:text-slate-50;
+    background-color: var(--v-canvas);
+    color: var(--v-ink);
+    transition: background-color 180ms ease, color 180ms ease;
+    overflow-x: hidden;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--v-sage);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .velora-select {
+    background-color: var(--v-surface);
+    border: 1px solid var(--v-border-strong);
+    color: var(--v-ink);
+    border-radius: 0.5rem;
+    height: 2.5rem;
+    padding: 0 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .velora-select:focus {
+    outline: none;
+    border-color: var(--v-sage);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--v-sage) 18%, transparent);
   }
 }

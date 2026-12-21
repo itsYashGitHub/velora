@@ -37,11 +37,11 @@ export function LoginPage() {
       await login(validation.data);
       navigate(redirectTo, { replace: true });
     } catch (error) {
-      if (error instanceof VeloraApiError) {
-        setApiError(error.message);
-      } else {
-        setApiError("Unable to sign in right now. Please try again.");
-      }
+      setApiError(
+        error instanceof VeloraApiError
+          ? error.message
+          : "Unable to sign in right now. Please try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -50,14 +50,11 @@ export function LoginPage() {
   return (
     <AuthLayout
       title="Sign in to Velora"
-      subtitle="Enter your email and password to access your account."
+      subtitle="Enter your email and password to continue."
       footer={
         <>
           New to Velora?{" "}
-          <Link
-            to="/register"
-            className="font-semibold text-velora-teal hover:underline dark:text-velora-teal-light"
-          >
+          <Link to="/register" className="font-medium text-sage hover:underline">
             Create an account
           </Link>
         </>
@@ -89,7 +86,7 @@ export function LoginPage() {
           error={fieldErrors.password}
         />
 
-        <Button type="submit" isLoading={isSubmitting} className="w-full">
+        <Button type="submit" isLoading={isSubmitting} className="mt-1 w-full">
           {isSubmitting ? "Signing in..." : "Sign in"}
         </Button>
       </form>

@@ -30,7 +30,6 @@ export function RegisterPage() {
       password,
       confirmPassword,
     });
-
     if (!validation.success) {
       setFieldErrors(extractFieldErrors(validation.error));
       return;
@@ -50,9 +49,7 @@ export function RegisterPage() {
         if (error.details) {
           const mapped: Record<string, string> = {};
           for (const [key, messages] of Object.entries(error.details)) {
-            if (messages[0]) {
-              mapped[key] = messages[0];
-            }
+            if (messages[0]) mapped[key] = messages[0];
           }
           setFieldErrors(mapped);
         }
@@ -67,15 +64,12 @@ export function RegisterPage() {
 
   return (
     <AuthLayout
-      title="Create your Velora account"
-      subtitle="Start with one unified profile across Web, Android, and iOS."
+      title="Create your account"
+      subtitle="One private profile across web, Android, and iOS."
       footer={
         <>
           Already have an account?{" "}
-          <Link
-            to="/login"
-            className="font-semibold text-velora-teal hover:underline dark:text-velora-teal-light"
-          >
+          <Link to="/login" className="font-medium text-sage hover:underline">
             Sign in
           </Link>
         </>
@@ -112,7 +106,7 @@ export function RegisterPage() {
           type="password"
           autoComplete="new-password"
           placeholder="At least 8 characters"
-          hint="Use 8–72 characters. Passwords are stored securely with BCrypt."
+          hint="8–72 characters, hashed securely with BCrypt."
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           error={fieldErrors.password}
@@ -129,7 +123,7 @@ export function RegisterPage() {
           error={fieldErrors.confirmPassword}
         />
 
-        <Button type="submit" isLoading={isSubmitting} className="w-full">
+        <Button type="submit" isLoading={isSubmitting} className="mt-1 w-full">
           {isSubmitting ? "Creating account..." : "Create account"}
         </Button>
       </form>

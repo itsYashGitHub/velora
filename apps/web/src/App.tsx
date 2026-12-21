@@ -4,9 +4,14 @@ import { GuestRoute } from "./components/auth/GuestRoute";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import { AuthProvider } from "./lib/auth";
 import { ThemeProvider } from "./lib/theme";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
+import { BudgetsPage } from "./pages/BudgetsPage";
+import { CategoriesPage } from "./pages/CategoriesPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { RecurringPage } from "./pages/RecurringPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { TransactionsPage } from "./pages/TransactionsPage";
 import { WelcomePage } from "./pages/WelcomePage";
 
 const queryClient = new QueryClient();
@@ -21,6 +26,11 @@ export function AppRoutes() {
 
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<WelcomePage />} />
+        <Route path="/transactions" element={<TransactionsPage />} />
+        <Route path="/budgets" element={<BudgetsPage />} />
+        <Route path="/recurring" element={<RecurringPage />} />
+        <Route path="/analytics" element={<AnalyticsPage />} />
+        <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/profile" element={<ProfilePage />} />
       </Route>
 

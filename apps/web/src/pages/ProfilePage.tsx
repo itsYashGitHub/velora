@@ -1,19 +1,27 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { VeloraApiError } from "@velora/api-client";
 import {
   COMMON_CURRENCIES,
   COMMON_TIMEZONES,
   formatDisplayDate,
+  getTodayIsoDate,
 } from "@velora/shared-utils";
-import { extractFieldErrors, updateProfileSchema } from "@velora/validation";
+import {
+  createFinancialProfileSchema,
+  extractFieldErrors,
+  updateProfileSchema,
+} from "@velora/validation";
 import { AppShell } from "../components/layout/AppShell";
 import { AlertBanner } from "../components/ui/AlertBanner";
 import { Button } from "../components/ui/Button";
 import { FormField } from "../components/ui/FormField";
+import { veloraApiClient } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 export function ProfilePage() {
   const { user, updateProfile } = useAuth();
+  const queryClient = useQueryClient();
 
   const [fullName, setFullName] = useState(user?.fullName ?? "");
   const [preferredCurrency, setPreferredCurrency] = useState(
@@ -25,6 +33,18 @@ export function ProfilePage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [openingBalance, setOpeningBalance] = useState("");
+  const [openingBalanceDate, setOpeningBalanceDate] = useState(getTodayIsoDate());
+  const [financeErrors, setFinanceErrors] = useState<Record<string, string>>({});
+  const [financeApiError, setFinanceApiError] = useState<string | null>(null);
+  const [financeSuccess, setFinanceSuccess] = useState<string | null>(null);
+  const [isSavingFinance, setIsSavingFinance] = useState(false);
+
+  const balanceQuery = useQuery({
+    queryKey: ["balance-summary"],
+    queryFn: ({ signal }) => veloraApiClient.getBalanceSummary(signal),
+  });
+
   useEffect(() => {
     if (user) {
       setFullName(user.fullName);
@@ -32,6 +52,15 @@ export function ProfilePage() {
       setTimezone(user.preferences.timezone);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (balanceQuery.data?.configured) {
+      setOpeningBalance(balanceQuery.data.openingBalance);
+      if (balanceQuery.data.openingBalanceDate) {
+        setOpeningBalanceDate(balanceQuery.data.openingBalanceDate);
+      }
+    }
+  }, [balanceQuery.data]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -52,31 +81,72 @@ export function ProfilePage() {
     setIsSubmitting(true);
     try {
       await updateProfile(validation.data);
+      await queryClient.invalidateQueries({ queryKey: ["balance-summary"] });
       setSuccessMessage("Profile preferences saved.");
     } catch (error) {
-      if (error instanceof VeloraApiError) {
-        setApiError(error.message);
-      } else {
-        setApiError("Unable to update your profile right now.");
-      }
+      setApiError(
+        error instanceof VeloraApiError
+          ? error.message
+          : "Unable to update your profile right now."
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleFinanceSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setFinanceApiError(null);
+    setFinanceSuccess(null);
+
+    const parsed = createFinancialProfileSchema.safeParse({
+      openingBalance,
+      openingBalanceDate,
+    });
+    if (!parsed.success) {
+      setFinanceErrors(extractFieldErrors(parsed.error));
+      return;
+    }
+
+    setFinanceErrors({});
+    setIsSavingFinance(true);
+    try {
+      if (balanceQuery.data?.configured) {
+        await veloraApiClient.updateFinancialProfile(parsed.data);
+        setFinanceSuccess("Opening balance updated and recalculated.");
+      } else {
+        await veloraApiClient.createFinancialProfile(parsed.data);
+        setFinanceSuccess("Opening balance configured.");
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["financial-profile"] }),
+        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+      ]);
+    } catch (error) {
+      setFinanceApiError(
+        error instanceof VeloraApiError
+          ? error.message
+          : "Unable to save opening balance settings."
+      );
+    } finally {
+      setIsSavingFinance(false);
+    }
+  };
+
   return (
     <AppShell>
-      <div className="mx-auto max-w-2xl space-y-6">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            Profile &amp; Preferences
+      <div className="mx-auto max-w-2xl space-y-10">
+        <header className="space-y-1">
+          <h1 className="text-2xl font-medium tracking-[-0.02em] text-ink">
+            Profile &amp; preferences
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Manage your personal details and regional settings synced across all Velora devices.
+          <p className="text-xs text-ink-muted">
+            Personal details, currency, timezone, and opening balance baseline.
           </p>
-        </div>
+        </header>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-velora-charcoal">
+        <section className="rounded-xl border border-hairline bg-surface p-6">
           <form onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-5">
             {apiError && <AlertBanner variant="error" message={apiError} />}
             {successMessage && <AlertBanner variant="success" message={successMessage} />}
@@ -94,15 +164,15 @@ export function ProfilePage() {
               name="email"
               value={user?.email ?? ""}
               disabled
-              hint="Your account identifier is normalized to lowercase and cannot be edited here."
-              className="opacity-70"
+              hint="Your account identifier is normalized to lowercase."
+              className="opacity-65"
             />
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label
                   htmlFor="preferredCurrency"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  className="block text-xs font-medium text-ink-secondary"
                 >
                   Preferred currency
                 </label>
@@ -110,7 +180,7 @@ export function ProfilePage() {
                   id="preferredCurrency"
                   value={preferredCurrency}
                   onChange={(e) => setPreferredCurrency(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-velora-teal focus:outline-none focus:ring-2 focus:ring-velora-teal/20 dark:border-slate-700 dark:bg-velora-navy dark:text-slate-50 dark:focus:border-velora-teal-light"
+                  className="velora-select w-full"
                 >
                   {COMMON_CURRENCIES.map((item) => (
                     <option key={item.code} value={item.code}>
@@ -119,7 +189,7 @@ export function ProfilePage() {
                   ))}
                 </select>
                 {fieldErrors.preferredCurrency && (
-                  <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+                  <p role="alert" className="text-xs text-danger">
                     {fieldErrors.preferredCurrency}
                   </p>
                 )}
@@ -128,7 +198,7 @@ export function ProfilePage() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="timezone"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  className="block text-xs font-medium text-ink-secondary"
                 >
                   Timezone
                 </label>
@@ -136,7 +206,7 @@ export function ProfilePage() {
                   id="timezone"
                   value={timezone}
                   onChange={(e) => setTimezone(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-velora-teal focus:outline-none focus:ring-2 focus:ring-velora-teal/20 dark:border-slate-700 dark:bg-velora-navy dark:text-slate-50 dark:focus:border-velora-teal-light"
+                  className="velora-select w-full"
                 >
                   {COMMON_TIMEZONES.map((tz) => (
                     <option key={tz} value={tz}>
@@ -145,7 +215,7 @@ export function ProfilePage() {
                   ))}
                 </select>
                 {fieldErrors.timezone && (
-                  <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+                  <p role="alert" className="text-xs text-danger">
                     {fieldErrors.timezone}
                   </p>
                 )}
@@ -153,15 +223,66 @@ export function ProfilePage() {
             </div>
 
             {user && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4 text-xs text-ink-muted">
                 <span>Status: {user.accountStatus}</span>
-                <span>Updated: {formatDisplayDate(user.updatedAt)}</span>
+                <span>Updated {formatDisplayDate(user.updatedAt)}</span>
               </div>
             )}
 
             <div className="flex justify-end">
               <Button type="submit" isLoading={isSubmitting}>
                 {isSubmitting ? "Saving..." : "Save changes"}
+              </Button>
+            </div>
+          </form>
+        </section>
+
+        <section className="rounded-xl border border-hairline bg-surface p-6">
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold tracking-[-0.01em] text-ink">Opening balance</h2>
+            <p className="text-xs leading-relaxed text-ink-muted">
+              Transactions dated before the opening balance date stay in history but are excluded
+              from your tracked balance.
+            </p>
+          </div>
+
+          <form
+            onSubmit={(event) => void handleFinanceSubmit(event)}
+            noValidate
+            className="mt-5 space-y-4"
+          >
+            {financeApiError && <AlertBanner variant="error" message={financeApiError} />}
+            {financeSuccess && <AlertBanner variant="success" message={financeSuccess} />}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                label={`Opening balance (${preferredCurrency})`}
+                name="openingBalance"
+                inputMode="decimal"
+                placeholder="20000.00"
+                value={openingBalance}
+                onChange={(e) => setOpeningBalance(e.target.value)}
+                error={financeErrors.openingBalance}
+                className="tabular-nums"
+              />
+
+              <FormField
+                label="Opening balance date"
+                name="openingBalanceDate"
+                type="date"
+                value={openingBalanceDate}
+                onChange={(e) => setOpeningBalanceDate(e.target.value)}
+                error={financeErrors.openingBalanceDate}
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="submit" isLoading={isSavingFinance}>
+                {isSavingFinance
+                  ? "Saving..."
+                  : balanceQuery.data?.configured
+                    ? "Update opening balance"
+                    : "Save opening balance"}
               </Button>
             </div>
           </form>

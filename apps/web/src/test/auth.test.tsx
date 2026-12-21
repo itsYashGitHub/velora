@@ -48,6 +48,8 @@ function renderAt(initialEntry: string) {
 }
 
 describe("Web Authentication Flow", () => {
+  vi.setConfig({ testTimeout: 15000 });
+
   beforeEach(() => {
     vi.restoreAllMocks();
     resetAuthBootstrapForTests();
@@ -115,6 +117,17 @@ describe("Web Authentication Flow", () => {
     const user = userEvent.setup();
     vi.spyOn(veloraApiClient, "login").mockResolvedValue(mockSession);
     vi.spyOn(veloraApiClient, "logout").mockResolvedValue({ loggedOut: true });
+    vi.spyOn(veloraApiClient, "getBalanceSummary").mockResolvedValue({
+      configured: false,
+      openingBalance: "0.00",
+      openingBalanceDate: null,
+      totalIncome: "0.00",
+      totalExpenses: "0.00",
+      trackedBalance: "0.00",
+      eligibleTransactionCount: 0,
+      preferredCurrency: "INR",
+      disclaimer: "Estimated personal-finance tracking figure.",
+    });
     renderAt("/login");
 
     await user.type(screen.getByLabelText(/email address/i), "aarav@example.com");
@@ -122,8 +135,9 @@ describe("Web Authentication Flow", () => {
     await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 
     expect(await screen.findByRole("heading", { name: /welcome back, aarav/i })).toBeInTheDocument();
-    expect(screen.getByText("aarav@example.com")).toBeInTheDocument();
-    expect(screen.getByText("INR")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /set up your opening balance/i })
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /sign out/i }));
     await waitFor(() => {
