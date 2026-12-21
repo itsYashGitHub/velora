@@ -22,13 +22,12 @@ All backend code lives inside a single deployable Spring Boot service under stri
 | `com.velora.common` | Shared API envelopes (`ApiResponse`, `ApiError`), global exception handling, security/CORS config, OpenAPI config, and system health checks | Implemented (M1/M2) |
 | `com.velora.auth` | Registration, login, JWT access tokens, rotating hashed refresh tokens, reuse detection, logout revocation | Implemented (M2) |
 | `com.velora.user` | User profile, preferences (`preferred_currency`, `timezone`), account status enforcement | Implemented (M2) |
-| `com.velora.account` | Bank, cash, credit, and investment account management and balances | Planned (M3) |
-| `com.velora.category` | System and user-defined income/expense categories | Planned (M3) |
-| `com.velora.transaction` | Expense/income/transfer ledger, filtering, tagging, ownership checks | Planned (M3) |
-| `com.velora.income` | Recurring salary schedules and income stream tracking | Planned (M4) |
-| `com.velora.budget` | Category/monthly budgets and threshold evaluation | Planned (M4) |
-| `com.velora.savings` | Savings goals, target timelines, and contribution tracking | Planned (M4) |
-| `com.velora.analytics` | Cash-flow summaries, spending breakdowns, trend aggregations | Planned (M5) |
+| `com.velora.account` | Future multi-account/bank/wallet ledger & credit-card liabilities | Planned (future milestone) |
+| `com.velora.category` | Shared system default and user-defined income/expense categories (`TransactionType`) | Implemented (M3) |
+| `com.velora.transaction` | Financial profile (opening balance), `INCOME`/`EXPENSE` transactions, payment method attributes, filtering, pagination, and `BigDecimal` tracked balance calculation | Implemented (M3) |
+| `com.velora.recurring` | Recurring income, EMIs, subscriptions, date calculator, idempotent occurrence ledger, startup catch-up + hourly scheduler | Implemented (M4) |
+| `com.velora.budget` | Independent per-month overall budgets and category-wise expense limits with utilization status | Implemented (M4) |
+| `com.velora.analytics` | Server-aggregated monthly summaries, category expense distribution, and historical monthly comparisons | Implemented (M4) |
 | `com.velora.importdata` | CSV bank statement parsing, column mapping, deduplication | Planned (M5) |
 | `com.velora.notification` | Overspending alerts, budget warnings, delivery preferences | Planned (M5) |
 | `com.velora.ai` | AI-assisted insights, anomaly summaries, financial Q&A | Planned (M6) |
@@ -57,6 +56,22 @@ Every domain module follows clean internal layering:
   - `users`: UUID primary key, `full_name`, lowercase unique `email`, BCrypt `password_hash`, `account_status`, `created_at`, `updated_at`.
   - `user_preferences`: UUID primary key, unique FK `user_id -> users(id)` (`ON DELETE CASCADE`), `preferred_currency` (default `INR`), `timezone` (default `Asia/Kolkata`), timestamps.
   - `refresh_tokens`: UUID primary key, FK `user_id -> users(id)` (`ON DELETE CASCADE`), unique SHA-256 `token_hash` (64 hex chars), `expires_at`, `revoked_at`, `created_at`, indexed on `user_id`, `expires_at`, and active `(user_id, expires_at)`.
+- `V3__create_financial_core_schema.sql`:
+  - `financial_profiles`: UUID primary key, unique FK `user_id -> users(id)` (`ON DELETE CASCADE`), `opening_balance NUMERIC(19,2) CHECK (>= 0)`, `opening_balance_date DATE`, timestamps.
+  - `categories`: UUID primary key, nullable FK `user_id -> users(id)` (`ON DELETE CASCADE`), `name VARCHAR(60)`, `type` (`INCOME`/`EXPENSE`), `is_system` with check constraint (`is_system = TRUE` requires `user_id IS NULL`), partial unique indexes for system vs per-user lowercase trimmed names. Seeded with 6 default `INCOME` and 13 default `EXPENSE` categories.
+  - `transactions`: UUID primary key, FK `user_id -> users(id)` (`ON DELETE CASCADE`), `type` (`INCOME`/`EXPENSE`), `amount NUMERIC(19,2) CHECK (> 0)`, `description VARCHAR(160)`, FK `category_id -> categories(id)` (`ON DELETE RESTRICT`), `payment_method` (`CASH`, `UPI`, `DEBIT_CARD`, `CREDIT_CARD`, `BANK_TRANSFER`, `WALLET`, `OTHER`), optional `merchant_or_payee` and `notes`, `transaction_date DATE`, timestamps, and 4 user-scoped indexes.
+- `V4__create_recurring_budgets_schema.sql`:
+  - `recurring_income_schedules`, `recurring_expense_schedules` (`EMI` & `SUBSCRIPTION`, `MONTHLY` & `YEARLY` frequency, optional `total_installments` for EMIs, `ACTIVE`/`PAUSED`/`CANCELLED`).
+  - `recurring_occurrences`: unique `(source_type, schedule_id, occurrence_date)` enforcing idempotent generation at the DB level. Linked `transactions` store nullable `recurring_source_type`, `recurring_source_id`, and `recurring_occurrence_id` (`ON DELETE SET NULL`), so deleting a generated transaction never causes silent regeneration.
+  - `monthly_budgets` and `category_budgets`: stored per `(user_id, year_month)` (and `category_id`) so editing one month never rewrites historical budgets.
+
+### Transaction-Centric MVP & Monetary Precision
+
+- **No separate bank/wallet accounts in M3**: Payment methods are transaction attributes only. Multiple accounts and transfers remain out of scope until a future milestone.
+- **Aggregate balance calculation**: `FinancialProfileService.getBalanceSummary` queries eligible totals via JPQL `GROUP BY t.type` (`WHERE user_id = :userId AND transaction_date >= :openingBalanceDate`) and computes `openingBalance + totalIncome - totalExpenses` in Java `BigDecimal` (scale 2). No manually incremented balance column exists that could drift on edits/deletes.
+- **Pre-opening transactions**: Kept visible in history with `includedInBalance: false` and excluded from balance totals.
+- **Credit-card rule**: Every expense (including `CREDIT_CARD` purchases) reduces the tracked balance when recorded; bill repayments should not be entered as a second expense.
+- **End-to-end decimal precision**: PostgreSQL `NUMERIC(19,2)` <-> Java `BigDecimal` (`ToStringSerializer`) <-> TypeScript `string` formatted with pure string grouping (`formatCurrencyAmount`) without IEEE-754 float math.
 
 ## 5. Authentication Flow
 
