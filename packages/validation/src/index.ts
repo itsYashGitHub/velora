@@ -4,11 +4,43 @@ import type {
   ApiError,
   ApiResponse,
   AuthResponse,
+  BalanceSummary,
+  BudgetStatus,
+  Category,
+  CategoryBudgetProgress,
+  CategorySpendingResponse,
+  CreateCategoryPayload,
+  CreateFinancialProfilePayload,
+  CreateRecurringExpensePayload,
+  CreateRecurringIncomePayload,
+  CreateTransactionPayload,
+  DeleteResponse,
+  FinancialProfile,
   HealthCheckData,
   LoginPayload,
   LogoutResponse,
+  MonthlyAnalyticsSummary,
+  MonthlyBudgetProgress,
+  MonthlyComparisonResponse,
+  PagedResponse,
+  PaymentMethod,
+  ProcessDueResponse,
+  RecurrenceFrequency,
+  RecurringExpenseKind,
+  RecurringExpenseSchedule,
+  RecurringIncomeSchedule,
+  RecurringScheduleStatus,
+  RecurringSourceType,
   RegisterPayload,
+  Transaction,
+  TransactionType,
+  UpcomingRecurringOverview,
+  UpdateCategoryPayload,
+  UpdateFinancialProfilePayload,
+  UpdateTransactionPayload,
   UpdateUserProfilePayload,
+  UpsertCategoryBudgetPayload,
+  UpsertMonthlyBudgetPayload,
   UserProfile,
 } from "@velora/shared-types";
 
@@ -20,6 +52,72 @@ export const accountStatusSchema: z.ZodType<AccountStatus> = z.enum([
   "PENDING_VERIFICATION",
   "DISABLED",
 ]);
+
+export const transactionTypeSchema: z.ZodType<TransactionType> = z.enum(["INCOME", "EXPENSE"]);
+
+export const paymentMethodSchema: z.ZodType<PaymentMethod> = z.enum([
+  "CASH",
+  "UPI",
+  "DEBIT_CARD",
+  "CREDIT_CARD",
+  "BANK_TRANSFER",
+  "WALLET",
+  "OTHER",
+]);
+
+const MONEY_DECIMAL_REGEX = /^\d{1,17}(\.\d{1,2})?$/;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!ISO_DATE_REGEX.test(value)) {
+    return false;
+  }
+  const [yearStr, monthStr, dayStr] = value.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function isPositiveMoneyString(value: string): boolean {
+  return !/^0+(\.0+)?$/.test(value);
+}
+
+function normalizeMoneyField(raw: string): string {
+  return raw.trim().replace(/,/g, "");
+}
+
+export const nonNegativeMoneySchema = z
+  .string()
+  .transform(normalizeMoneyField)
+  .refine((val) => val.length > 0, "Amount is required.")
+  .refine(
+    (val) => MONEY_DECIMAL_REGEX.test(val),
+    "Enter a valid non-negative amount with up to 2 decimal places."
+  );
+
+export const positiveMoneySchema = z
+  .string()
+  .transform(normalizeMoneyField)
+  .refine((val) => val.length > 0, "Amount is required.")
+  .refine(
+    (val) => MONEY_DECIMAL_REGEX.test(val),
+    "Enter a valid amount with up to 2 decimal places."
+  )
+  .refine(isPositiveMoneyString, "Amount must be greater than zero.");
+
+export const isoDateSchema = z
+  .string()
+  .trim()
+  .refine(isValidIsoCalendarDate, "Enter a valid date in YYYY-MM-DD format.");
 
 export const apiErrorSchema: z.ZodType<ApiError> = z.object({
   code: z.string(),
@@ -66,6 +164,10 @@ export const authResponseSchema: z.ZodType<AuthResponse> = z.object({
 
 export const logoutResponseSchema: z.ZodType<LogoutResponse> = z.object({
   loggedOut: z.boolean(),
+});
+
+export const deleteResponseSchema: z.ZodType<DeleteResponse> = z.object({
+  deleted: z.boolean(),
 });
 
 const emailFieldSchema = z
@@ -137,6 +239,138 @@ export const updateProfileSchema: z.ZodType<UpdateUserProfilePayload> = z.object
     .optional(),
 });
 
+export const categorySchema: z.ZodType<Category> = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: transactionTypeSchema,
+  isSystem: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const createCategorySchema: z.ZodType<CreateCategoryPayload> = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Category name is required.")
+    .max(60, "Category name must be 60 characters or fewer."),
+  type: transactionTypeSchema,
+});
+
+export const updateCategorySchema: z.ZodType<UpdateCategoryPayload> = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Category name is required.")
+    .max(60, "Category name must be 60 characters or fewer."),
+});
+
+export const financialProfileSchema: z.ZodType<FinancialProfile> = z.object({
+  id: z.string(),
+  openingBalance: z.string(),
+  openingBalanceDate: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const createFinancialProfileSchema: z.ZodType<CreateFinancialProfilePayload> = z.object({
+  openingBalance: nonNegativeMoneySchema,
+  openingBalanceDate: isoDateSchema,
+});
+
+export const updateFinancialProfileSchema: z.ZodType<UpdateFinancialProfilePayload> = z
+  .object({
+    openingBalance: nonNegativeMoneySchema.optional(),
+    openingBalanceDate: isoDateSchema.optional(),
+  })
+  .refine((data) => data.openingBalance !== undefined || data.openingBalanceDate !== undefined, {
+    message: "Provide an opening balance or opening balance date.",
+  });
+
+export const balanceSummarySchema: z.ZodType<BalanceSummary> = z.object({
+  configured: z.boolean(),
+  openingBalance: z.string(),
+  openingBalanceDate: z.string().nullable(),
+  totalIncome: z.string(),
+  totalExpenses: z.string(),
+  trackedBalance: z.string(),
+  eligibleTransactionCount: z.number(),
+  preferredCurrency: z.string(),
+  disclaimer: z.string(),
+});
+
+export const transactionSchema: z.ZodType<Transaction> = z.object({
+  id: z.string(),
+  type: transactionTypeSchema,
+  amount: z.string(),
+  description: z.string(),
+  categoryId: z.string(),
+  categoryName: z.string(),
+  paymentMethod: paymentMethodSchema,
+  merchantOrPayee: z.string().nullable(),
+  transactionDate: z.string(),
+  notes: z.string().nullable(),
+  includedInBalance: z.boolean(),
+  isRecurring: z.boolean().default(false),
+  recurringSourceType: z.enum(["INCOME", "EMI", "SUBSCRIPTION"]).nullable().default(null),
+  recurringSourceId: z.string().nullable().default(null),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const createTransactionSchema: z.ZodType<CreateTransactionPayload> = z.object({
+  type: transactionTypeSchema,
+  amount: positiveMoneySchema,
+  description: z
+    .string()
+    .trim()
+    .min(1, "Description is required.")
+    .max(160, "Description must be 160 characters or fewer."),
+  categoryId: z.string().trim().min(1, "Please select a category."),
+  paymentMethod: paymentMethodSchema,
+  merchantOrPayee: z
+    .string()
+    .trim()
+    .max(120, "Merchant or payee must be 120 characters or fewer.")
+    .optional(),
+  transactionDate: isoDateSchema,
+  notes: z.string().trim().max(500, "Notes must be 500 characters or fewer.").optional(),
+});
+
+export const updateTransactionSchema: z.ZodType<UpdateTransactionPayload> = z.object({
+  type: transactionTypeSchema.optional(),
+  amount: positiveMoneySchema.optional(),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Description cannot be blank.")
+    .max(160, "Description must be 160 characters or fewer.")
+    .optional(),
+  categoryId: z.string().trim().min(1, "Please select a category.").optional(),
+  paymentMethod: paymentMethodSchema.optional(),
+  merchantOrPayee: z
+    .string()
+    .trim()
+    .max(120, "Merchant or payee must be 120 characters or fewer.")
+    .optional(),
+  transactionDate: isoDateSchema.optional(),
+  notes: z.string().trim().max(500, "Notes must be 500 characters or fewer.").optional(),
+});
+
+export function createPagedResponseSchema<T>(
+  itemSchema: z.ZodType<T>
+): z.ZodType<PagedResponse<T>> {
+  return z.object({
+    items: z.array(itemSchema),
+    page: z.number(),
+    size: z.number(),
+    totalElements: z.number(),
+    totalPages: z.number(),
+    hasNext: z.boolean(),
+    hasPrevious: z.boolean(),
+  });
+}
+
 export function createApiResponseSchema<T>(dataSchema: z.ZodType<T>): z.ZodType<ApiResponse<T>> {
   return z.object({
     success: z.boolean(),
@@ -151,6 +385,293 @@ export const healthApiResponseSchema = createApiResponseSchema(healthCheckDataSc
 export const authApiResponseSchema = createApiResponseSchema(authResponseSchema);
 export const userProfileApiResponseSchema = createApiResponseSchema(userProfileSchema);
 export const logoutApiResponseSchema = createApiResponseSchema(logoutResponseSchema);
+export const deleteApiResponseSchema = createApiResponseSchema(deleteResponseSchema);
+export const categoryApiResponseSchema = createApiResponseSchema(categorySchema);
+export const categoryListApiResponseSchema = createApiResponseSchema(z.array(categorySchema));
+export const financialProfileApiResponseSchema = createApiResponseSchema(financialProfileSchema);
+export const balanceSummaryApiResponseSchema = createApiResponseSchema(balanceSummarySchema);
+export const transactionApiResponseSchema = createApiResponseSchema(transactionSchema);
+export const transactionPageApiResponseSchema = createApiResponseSchema(
+  createPagedResponseSchema(transactionSchema)
+);
+
+// ---- Milestone 4 Schemas ----
+
+export const yearMonthSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Enter a valid month in YYYY-MM format.");
+
+export const recurringStatusSchema: z.ZodType<RecurringScheduleStatus> = z.enum([
+  "ACTIVE",
+  "PAUSED",
+  "CANCELLED",
+]);
+export const recurringSourceTypeSchema: z.ZodType<RecurringSourceType> = z.enum([
+  "INCOME",
+  "EMI",
+  "SUBSCRIPTION",
+]);
+export const recurringExpenseKindSchema: z.ZodType<RecurringExpenseKind> = z.enum([
+  "EMI",
+  "SUBSCRIPTION",
+]);
+export const recurrenceFrequencySchema: z.ZodType<RecurrenceFrequency> = z.enum([
+  "MONTHLY",
+  "YEARLY",
+]);
+export const budgetStatusSchema: z.ZodType<BudgetStatus> = z.enum([
+  "UNCONFIGURED",
+  "DISABLED",
+  "NORMAL",
+  "WARNING",
+  "EXCEEDED",
+]);
+
+export const recurringIncomeScheduleSchema: z.ZodType<RecurringIncomeSchedule> = z.object({
+  id: z.string(),
+  name: z.string(),
+  expectedAmount: z.string(),
+  categoryId: z.string(),
+  categoryName: z.string(),
+  expectedDayOfMonth: z.number(),
+  paymentMethod: paymentMethodSchema,
+  startDate: z.string(),
+  endDate: z.string().nullable(),
+  status: recurringStatusSchema,
+  generatedCount: z.number(),
+  nextExpectedDate: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const createRecurringIncomeSchema: z.ZodType<CreateRecurringIncomePayload> = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Income name is required.")
+      .max(120, "Income name must be 120 characters or fewer."),
+    expectedAmount: positiveMoneySchema,
+    categoryId: z.string().trim().min(1, "Select an income category."),
+    expectedDayOfMonth: z.coerce
+      .number()
+      .int("Enter a whole day number.")
+      .min(1, "Day must be between 1 and 31.")
+      .max(31, "Day must be between 1 and 31."),
+    paymentMethod: paymentMethodSchema.optional(),
+    startDate: isoDateSchema,
+    endDate: isoDateSchema.optional(),
+  })
+  .refine((data) => !data.endDate || data.endDate >= data.startDate, {
+    path: ["endDate"],
+    message: "End date cannot be before start date.",
+  });
+
+export const recurringExpenseScheduleSchema: z.ZodType<RecurringExpenseSchedule> = z.object({
+  id: z.string(),
+  kind: recurringExpenseKindSchema,
+  name: z.string(),
+  merchantOrLender: z.string().nullable(),
+  amount: z.string(),
+  categoryId: z.string(),
+  categoryName: z.string(),
+  frequency: recurrenceFrequencySchema,
+  expectedDayOfMonth: z.number(),
+  billingMonth: z.number().nullable(),
+  paymentMethod: paymentMethodSchema,
+  startDate: z.string(),
+  endDate: z.string().nullable(),
+  totalInstallments: z.number().nullable(),
+  generatedCount: z.number(),
+  status: recurringStatusSchema,
+  nextBillingDate: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const createRecurringExpenseSchema: z.ZodType<CreateRecurringExpensePayload> = z
+  .object({
+    kind: recurringExpenseKindSchema,
+    name: z
+      .string()
+      .trim()
+      .min(1, "Name is required.")
+      .max(120, "Name must be 120 characters or fewer."),
+    merchantOrLender: z
+      .string()
+      .trim()
+      .max(120, "Merchant or lender must be 120 characters or fewer.")
+      .optional(),
+    amount: positiveMoneySchema,
+    categoryId: z.string().trim().min(1, "Select an expense category."),
+    frequency: recurrenceFrequencySchema.optional(),
+    expectedDayOfMonth: z.coerce
+      .number()
+      .int("Enter a whole day number.")
+      .min(1, "Day must be between 1 and 31.")
+      .max(31, "Day must be between 1 and 31."),
+    billingMonth: z.coerce.number().int().min(1).max(12).optional(),
+    paymentMethod: paymentMethodSchema.optional(),
+    startDate: isoDateSchema,
+    endDate: isoDateSchema.optional(),
+    totalInstallments: z.coerce.number().int().min(1, "Must be at least 1 installment.").optional(),
+  })
+  .refine((data) => !data.endDate || data.endDate >= data.startDate, {
+    path: ["endDate"],
+    message: "End date cannot be before start date.",
+  })
+  .refine(
+    (data) =>
+      (data.frequency ?? "MONTHLY") !== "YEARLY" ||
+      (data.billingMonth !== undefined && data.billingMonth >= 1 && data.billingMonth <= 12),
+    {
+      path: ["billingMonth"],
+      message: "Select a billing month for yearly subscriptions.",
+    }
+  );
+
+export const upcomingRecurringOverviewSchema: z.ZodType<UpcomingRecurringOverview> = z.object({
+  asOfDate: z.string(),
+  timezone: z.string(),
+  preferredCurrency: z.string(),
+  upcomingIncome: z.array(
+    z.object({
+      scheduleId: z.string(),
+      sourceType: recurringSourceTypeSchema,
+      name: z.string(),
+      merchantOrLender: z.string().nullable(),
+      categoryName: z.string(),
+      paymentMethod: paymentMethodSchema,
+      amount: z.string(),
+      expectedDate: z.string(),
+    })
+  ),
+  upcomingExpenses: z.array(
+    z.object({
+      scheduleId: z.string(),
+      sourceType: recurringSourceTypeSchema,
+      name: z.string(),
+      merchantOrLender: z.string().nullable(),
+      categoryName: z.string(),
+      paymentMethod: paymentMethodSchema,
+      amount: z.string(),
+      expectedDate: z.string(),
+    })
+  ),
+  totalUpcomingIncome: z.string(),
+  totalUpcomingExpenses: z.string(),
+  disclaimer: z.string(),
+});
+
+export const processDueResponseSchema: z.ZodType<ProcessDueResponse> = z.object({
+  generatedCount: z.number(),
+});
+
+export const monthlyBudgetProgressSchema: z.ZodType<MonthlyBudgetProgress> = z.object({
+  id: z.string().nullable(),
+  yearMonth: z.string(),
+  configured: z.boolean(),
+  enabled: z.boolean(),
+  budgetAmount: z.string(),
+  spentAmount: z.string(),
+  remainingAmount: z.string(),
+  exceededAmount: z.string(),
+  utilizationPercent: z.string(),
+  status: budgetStatusSchema,
+  preferredCurrency: z.string(),
+});
+
+export const upsertMonthlyBudgetSchema: z.ZodType<UpsertMonthlyBudgetPayload> = z.object({
+  yearMonth: yearMonthSchema,
+  budgetAmount: nonNegativeMoneySchema,
+  enabled: z.boolean().optional(),
+});
+
+export const categoryBudgetProgressSchema: z.ZodType<CategoryBudgetProgress> = z.object({
+  id: z.string(),
+  yearMonth: z.string(),
+  categoryId: z.string(),
+  categoryName: z.string(),
+  budgetAmount: z.string(),
+  spentAmount: z.string(),
+  remainingAmount: z.string(),
+  exceededAmount: z.string(),
+  utilizationPercent: z.string(),
+  status: budgetStatusSchema,
+});
+
+export const upsertCategoryBudgetSchema: z.ZodType<UpsertCategoryBudgetPayload> = z.object({
+  yearMonth: yearMonthSchema,
+  categoryId: z.string().trim().min(1, "Select an expense category."),
+  budgetAmount: positiveMoneySchema,
+});
+
+export const monthlyAnalyticsSummarySchema: z.ZodType<MonthlyAnalyticsSummary> = z.object({
+  yearMonth: z.string(),
+  preferredCurrency: z.string(),
+  totalIncome: z.string(),
+  totalExpenses: z.string(),
+  netSavings: z.string(),
+  transactionCount: z.number(),
+  budget: monthlyBudgetProgressSchema,
+});
+
+export const categorySpendingResponseSchema: z.ZodType<CategorySpendingResponse> = z.object({
+  yearMonth: z.string(),
+  preferredCurrency: z.string(),
+  totalExpenses: z.string(),
+  categories: z.array(
+    z.object({
+      categoryId: z.string(),
+      categoryName: z.string(),
+      amount: z.string(),
+      percentage: z.string(),
+    })
+  ),
+});
+
+export const monthlyComparisonResponseSchema: z.ZodType<MonthlyComparisonResponse> = z.object({
+  preferredCurrency: z.string(),
+  months: z.array(
+    z.object({
+      yearMonth: z.string(),
+      totalIncome: z.string(),
+      totalExpenses: z.string(),
+      netSavings: z.string(),
+    })
+  ),
+});
+
+export const recurringIncomeApiResponseSchema = createApiResponseSchema(recurringIncomeScheduleSchema);
+export const recurringIncomeListApiResponseSchema = createApiResponseSchema(
+  z.array(recurringIncomeScheduleSchema)
+);
+export const recurringExpenseApiResponseSchema = createApiResponseSchema(recurringExpenseScheduleSchema);
+export const recurringExpenseListApiResponseSchema = createApiResponseSchema(
+  z.array(recurringExpenseScheduleSchema)
+);
+export const upcomingRecurringApiResponseSchema = createApiResponseSchema(
+  upcomingRecurringOverviewSchema
+);
+export const processDueApiResponseSchema = createApiResponseSchema(processDueResponseSchema);
+export const monthlyBudgetApiResponseSchema = createApiResponseSchema(monthlyBudgetProgressSchema);
+export const monthlyBudgetListApiResponseSchema = createApiResponseSchema(
+  z.array(monthlyBudgetProgressSchema)
+);
+export const categoryBudgetApiResponseSchema = createApiResponseSchema(categoryBudgetProgressSchema);
+export const categoryBudgetListApiResponseSchema = createApiResponseSchema(
+  z.array(categoryBudgetProgressSchema)
+);
+export const monthlyAnalyticsSummaryApiResponseSchema = createApiResponseSchema(
+  monthlyAnalyticsSummarySchema
+);
+export const categorySpendingApiResponseSchema = createApiResponseSchema(
+  categorySpendingResponseSchema
+);
+export const monthlyComparisonApiResponseSchema = createApiResponseSchema(
+  monthlyComparisonResponseSchema
+);
 
 export function parseHealthApiResponse(payload: unknown): ApiResponse<HealthCheckData> {
   return healthApiResponseSchema.parse(payload);

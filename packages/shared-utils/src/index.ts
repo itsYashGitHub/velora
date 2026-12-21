@@ -1,41 +1,47 @@
-import type { ThemeMode } from "@velora/shared-types";
+import type { PaymentMethod, ThemeMode } from "@velora/shared-types";
 
 export const VELORA_BRAND = {
   name: "Velora",
-  tagline: "Clarity for every financial decision.",
-  milestone: "Milestone 2 · Identity & Security",
+  tagline: "Calm clarity for your personal finances.",
+  milestone: "Personal Finance",
 } as const;
 
 export const VELORA_THEME_TOKENS = {
   light: {
-    background: "#F8FAFC",
+    background: "#F7F6F2",
     surface: "#FFFFFF",
-    surfaceSubtle: "#F1F5F9",
-    border: "#E2E8F0",
-    textPrimary: "#0F172A",
-    textSecondary: "#475569",
-    textMuted: "#64748B",
-    accent: "#0D9488",
-    accentStrong: "#0F766E",
-    accentSoft: "#CCFBF1",
-    positive: "#059669",
-    warning: "#D97706",
-    danger: "#DC2626",
+    surfaceSubtle: "#F0EEE8",
+    border: "#E5E2D9",
+    borderStrong: "#D5D1C6",
+    textPrimary: "#242722",
+    textSecondary: "#5C6058",
+    textMuted: "#7A7E75",
+    accent: "#5E7161",
+    accentStrong: "#4F6052",
+    accentSoft: "#EAEFE9",
+    terracotta: "#B8785E",
+    terracottaSoft: "#F5ECE7",
+    positive: "#4D6B53",
+    warning: "#A97A32",
+    danger: "#9E4F45",
   },
   dark: {
-    background: "#0B1120",
-    surface: "#111827",
-    surfaceSubtle: "#1E293B",
-    border: "#1F2937",
-    textPrimary: "#F8FAFC",
-    textSecondary: "#CBD5E1",
-    textMuted: "#94A3B8",
-    accent: "#14B8A6",
-    accentStrong: "#2DD4BF",
-    accentSoft: "#134E4A",
-    positive: "#10B981",
-    warning: "#F59E0B",
-    danger: "#EF4444",
+    background: "#161815",
+    surface: "#1D201C",
+    surfaceSubtle: "#252923",
+    border: "#2E332B",
+    borderStrong: "#3D433A",
+    textPrimary: "#F2F0EA",
+    textSecondary: "#B9B8AF",
+    textMuted: "#8C8D83",
+    accent: "#8FA391",
+    accentStrong: "#A2B4A4",
+    accentSoft: "#242E25",
+    terracotta: "#CE967E",
+    terracottaSoft: "#332520",
+    positive: "#8BA88E",
+    warning: "#D0A75E",
+    danger: "#CF7F75",
   },
 } as const;
 
@@ -61,12 +67,126 @@ export const COMMON_TIMEZONES = [
   "America/Los_Angeles",
 ] as const;
 
+export const PAYMENT_METHODS: ReadonlyArray<{ value: PaymentMethod; label: string }> = [
+  { value: "UPI", label: "UPI" },
+  { value: "CASH", label: "Cash" },
+  { value: "DEBIT_CARD", label: "Debit Card" },
+  { value: "CREDIT_CARD", label: "Credit Card" },
+  { value: "BANK_TRANSFER", label: "Bank Transfer" },
+  { value: "WALLET", label: "Wallet" },
+  { value: "OTHER", label: "Other" },
+] as const;
+
+const PAYMENT_METHOD_LABEL_MAP: Record<PaymentMethod, string> = {
+  CASH: "Cash",
+  UPI: "UPI",
+  DEBIT_CARD: "Debit Card",
+  CREDIT_CARD: "Credit Card",
+  BANK_TRANSFER: "Bank Transfer",
+  WALLET: "Wallet",
+  OTHER: "Other",
+};
+
+const CURRENCY_PREFIX_MAP: Record<string, string> = {
+  INR: "₹",
+  USD: "$",
+  EUR: "€",
+  GBP: "£",
+  SGD: "S$",
+  AED: "AED ",
+  CAD: "C$",
+  AUD: "A$",
+};
+
+const MONTH_ABBR = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+export function getPaymentMethodLabel(method: PaymentMethod): string {
+  return PAYMENT_METHOD_LABEL_MAP[method] ?? method;
+}
+
 export function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, "");
 }
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+export function normalizeMoneyInput(raw: string): string {
+  return raw.trim().replace(/,/g, "");
+}
+
+function groupDigitsIndian(integerDigits: string): string {
+  if (integerDigits.length <= 3) {
+    return integerDigits;
+  }
+  const lastThree = integerDigits.slice(-3);
+  const rest = integerDigits.slice(0, -3);
+  const groupedRest = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ",");
+  return `${groupedRest},${lastThree}`;
+}
+
+function groupDigitsStandard(integerDigits: string): string {
+  return integerDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+/**
+ * Formats an exact decimal money string using pure string manipulation (no IEEE-754 float math).
+ */
+export function formatCurrencyAmount(amount: string, currencyCode = "INR"): string {
+  const cleaned = normalizeMoneyInput(amount);
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(cleaned);
+  if (!match) {
+    return cleaned;
+  }
+  const sign = match[1];
+  const rawInt = match[2].replace(/^0+(?=\d)/, "");
+  const rawFrac = (match[3] ?? "").slice(0, 2).padEnd(2, "0");
+
+  const upperCurrency = currencyCode.trim().toUpperCase();
+  const prefix = CURRENCY_PREFIX_MAP[upperCurrency] ?? `${upperCurrency} `;
+  const groupedInt =
+    upperCurrency === "INR" ? groupDigitsIndian(rawInt) : groupDigitsStandard(rawInt);
+
+  const isZero = rawInt === "0" && rawFrac === "00";
+  const resolvedSign = isZero ? "" : sign;
+  return `${resolvedSign}${prefix}${groupedInt}.${rawFrac}`;
+}
+
+export function getTodayIsoDate(): string {
+  const now = new Date();
+  const year = String(now.getFullYear());
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function formatShortDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) {
+    return isoDate;
+  }
+  const year = match[1];
+  const monthIndex = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const monthLabel = MONTH_ABBR[monthIndex];
+  if (!monthLabel || day < 1 || day > 31) {
+    return isoDate;
+  }
+  return `${day} ${monthLabel} ${year}`;
 }
 
 export function formatUtcTimestamp(isoTimestamp: string): string {
@@ -109,4 +229,99 @@ export function getInitials(fullName: string): string {
     return parts[0].slice(0, 2).toUpperCase();
   }
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export const SPENDING_CHART_COLORS = [
+  "#5E7161",
+  "#C58A70",
+  "#7D8B99",
+  "#A89368",
+  "#8B7D82",
+  "#6A827D",
+  "#9B8A76",
+  "#747E73",
+  "#B0A99D",
+] as const;
+
+export const MONTH_OPTIONS = [
+  { value: 1, label: "January" },
+  { value: 2, label: "February" },
+  { value: 3, label: "March" },
+  { value: 4, label: "April" },
+  { value: 5, label: "May" },
+  { value: 6, label: "June" },
+  { value: 7, label: "July" },
+  { value: 8, label: "August" },
+  { value: 9, label: "September" },
+  { value: 10, label: "October" },
+  { value: 11, label: "November" },
+  { value: 12, label: "December" },
+] as const;
+
+export function getCurrentYearMonth(): string {
+  const now = new Date();
+  const year = String(now.getFullYear());
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+export function shiftYearMonth(yearMonth: string, deltaMonths: number): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(yearMonth.trim());
+  if (!match) {
+    return yearMonth;
+  }
+  const totalMonths = Number(match[1]) * 12 + (Number(match[2]) - 1) + deltaMonths;
+  const newYear = Math.floor(totalMonths / 12);
+  const newMonth = ((totalMonths % 12) + 12) % 12;
+  return `${String(newYear).padStart(4, "0")}-${String(newMonth + 1).padStart(2, "0")}`;
+}
+
+export function formatYearMonth(yearMonth: string, short = false): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(yearMonth.trim());
+  if (!match) {
+    return yearMonth;
+  }
+  const monthIndex = Number(match[2]) - 1;
+  const label = short ? MONTH_ABBR[monthIndex] : MONTH_OPTIONS[monthIndex]?.label;
+  if (!label) {
+    return yearMonth;
+  }
+  return `${label} ${match[1]}`;
+}
+
+export function formatOrdinalDay(day: number): string {
+  const mod100 = day % 100;
+  if (mod100 >= 11 && mod100 <= 13) {
+    return `${day}th`;
+  }
+  switch (day % 10) {
+    case 1:
+      return `${day}st`;
+    case 2:
+      return `${day}nd`;
+    case 3:
+      return `${day}rd`;
+    default:
+      return `${day}th`;
+  }
+}
+
+/**
+ * Parses a decimal string into a JS number ONLY for visual chart rendering (angles/bar heights).
+ * Never use this for authoritative financial arithmetic.
+ */
+export function parseDecimalForVisual(amount: string): number {
+  const parsed = Number(normalizeMoneyInput(amount));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export function getRecurringSourceLabel(sourceType: "INCOME" | "EMI" | "SUBSCRIPTION"): string {
+  switch (sourceType) {
+    case "INCOME":
+      return "Recurring Income";
+    case "EMI":
+      return "EMI";
+    case "SUBSCRIPTION":
+      return "Subscription";
+  }
 }
