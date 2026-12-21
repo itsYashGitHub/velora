@@ -5,7 +5,7 @@ interface PrimaryButtonProps {
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "danger";
 }
 
 export function PrimaryButton({
@@ -17,20 +17,41 @@ export function PrimaryButton({
 }: PrimaryButtonProps) {
   const isDisabled = disabled || loading;
 
+  if (variant === "danger") {
+    return (
+      <Pressable
+        onPress={onPress}
+        disabled={isDisabled}
+        accessibilityRole="button"
+        className={`min-h-[44px] items-center justify-center rounded-lg bg-velora-danger px-4 py-3 active:opacity-85 dark:bg-velora-dk-danger ${
+          isDisabled ? "opacity-55" : ""
+        }`}
+      >
+        {loading ? (
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        ) : (
+          <Text className="text-sm font-medium text-white">{label}</Text>
+        )}
+      </Pressable>
+    );
+  }
+
   if (variant === "secondary") {
     return (
       <Pressable
         onPress={onPress}
         disabled={isDisabled}
         accessibilityRole="button"
-        className={`items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-3.5 active:opacity-80 dark:border-slate-700 dark:bg-velora-slate ${
-          isDisabled ? "opacity-60" : ""
+        className={`min-h-[44px] items-center justify-center rounded-lg border border-velora-border-strong bg-velora-surface px-4 py-3 active:opacity-75 dark:border-velora-dk-border-strong dark:bg-velora-dk-surface ${
+          isDisabled ? "opacity-55" : ""
         }`}
       >
         {loading ? (
-          <ActivityIndicator size="small" color="#0D9488" />
+          <ActivityIndicator size="small" color="#5E7161" />
         ) : (
-          <Text className="text-sm font-semibold text-slate-800 dark:text-slate-100">{label}</Text>
+          <Text className="text-sm font-medium text-velora-ink dark:text-velora-dk-ink">
+            {label}
+          </Text>
         )}
       </Pressable>
     );
@@ -41,14 +62,14 @@ export function PrimaryButton({
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"
-      className={`items-center justify-center rounded-xl bg-velora-teal px-4 py-3.5 active:opacity-85 dark:bg-velora-teal-light ${
-        isDisabled ? "opacity-60" : ""
+      className={`min-h-[44px] items-center justify-center rounded-lg bg-velora-sage px-4 py-3 active:opacity-85 dark:bg-velora-dk-sage ${
+        isDisabled ? "opacity-55" : ""
       }`}
     >
       {loading ? (
         <ActivityIndicator size="small" color="#FFFFFF" />
       ) : (
-        <Text className="text-sm font-semibold text-white dark:text-velora-navy">{label}</Text>
+        <Text className="text-sm font-medium text-white dark:text-velora-dk-canvas">{label}</Text>
       )}
     </Pressable>
   );

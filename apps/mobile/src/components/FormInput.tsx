@@ -19,17 +19,19 @@ export function FormInput({
 
   return (
     <View className="gap-1.5">
-      <Text className="text-xs font-medium text-slate-700 dark:text-slate-300">{label}</Text>
+      <Text className="text-xs font-medium text-velora-ink-secondary dark:text-velora-dk-ink-secondary">
+        {label}
+      </Text>
       <View className="relative flex-row items-center">
         <TextInput
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor="#8C8D83"
           secureTextEntry={hidden}
-          className={`flex-1 rounded-xl border bg-white px-4 py-3.5 text-sm text-slate-900 dark:bg-velora-navy dark:text-slate-50 ${
+          className={`min-h-[44px] flex-1 rounded-lg border bg-velora-surface px-3.5 py-2.5 text-sm text-velora-ink dark:bg-velora-dk-surface dark:text-velora-dk-ink ${
             isPassword ? "pr-16" : ""
           } ${
             error
-              ? "border-red-500 dark:border-red-400"
-              : "border-slate-200 dark:border-slate-700"
+              ? "border-velora-danger dark:border-velora-dk-danger"
+              : "border-velora-border-strong dark:border-velora-dk-border-strong"
           }`}
           {...props}
         />
@@ -40,7 +42,7 @@ export function FormInput({
             accessibilityRole="button"
             className="absolute right-3 px-2 py-1"
           >
-            <Text className="text-xs font-semibold text-velora-teal dark:text-velora-teal-light">
+            <Text className="text-xs font-medium text-velora-sage dark:text-velora-dk-sage">
               {hidden ? "Show" : "Hide"}
             </Text>
           </Pressable>
@@ -48,9 +50,9 @@ export function FormInput({
       </View>
 
       {error ? (
-        <Text className="text-xs font-medium text-red-600 dark:text-red-400">{error}</Text>
+        <Text className="text-xs text-velora-danger dark:text-velora-dk-danger">{error}</Text>
       ) : hint ? (
-        <Text className="text-xs text-slate-500 dark:text-slate-400">{hint}</Text>
+        <Text className="text-xs text-velora-ink-muted dark:text-velora-dk-ink-muted">{hint}</Text>
       ) : null}
     </View>
   );

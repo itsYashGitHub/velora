@@ -55,7 +55,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-velora-navy">
+    <SafeAreaView className="flex-1 bg-velora-canvas dark:bg-velora-dk-canvas">
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
@@ -67,52 +67,49 @@ export default function LoginScreen() {
         >
           <View className="gap-8">
             <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center gap-3">
-                <View className="h-10 w-10 items-center justify-center rounded-xl bg-velora-teal dark:bg-velora-teal-light">
-                  <Text className="text-lg font-bold text-white dark:text-velora-navy">V</Text>
-                </View>
-                <View>
-                  <Text className="text-base font-semibold text-slate-900 dark:text-slate-50">
-                    {VELORA_BRAND.name}
-                  </Text>
-                  <Text className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Personal Finance
+              <View className="flex-row items-center gap-2.5">
+                <View className="h-8 w-8 items-center justify-center rounded-md bg-velora-sage dark:bg-velora-dk-sage">
+                  <Text className="text-sm font-semibold text-white dark:text-velora-dk-canvas">
+                    V
                   </Text>
                 </View>
+                <Text className="text-[16px] font-semibold text-velora-ink dark:text-velora-dk-ink">
+                  {VELORA_BRAND.name}
+                </Text>
               </View>
 
               <Pressable
                 onPress={toggleColorScheme}
                 accessibilityRole="button"
-                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 dark:border-slate-800 dark:bg-velora-charcoal"
+                className="rounded-lg px-2.5 py-1.5"
               >
-                <Text className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                <Text className="text-xs font-medium text-velora-ink-secondary dark:text-velora-dk-ink-secondary">
                   {isDark ? "Light" : "Dark"}
                 </Text>
               </Pressable>
             </View>
 
-            <View className="gap-2">
-              <Text className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+            <View className="gap-2 pt-4">
+              <Text className="text-[28px] font-medium text-velora-ink dark:text-velora-dk-ink">
                 Welcome back
               </Text>
-              <Text className="text-sm leading-5 text-slate-600 dark:text-slate-400">
-                Sign in to access your unified Velora profile securely on mobile.
+              <Text className="text-sm leading-5 text-velora-ink-secondary dark:text-velora-dk-ink-secondary">
+                Sign in to access your unified Velora workspace.
               </Text>
             </View>
 
-            <View className="gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-velora-charcoal">
+            <View className="gap-4 rounded-xl border border-velora-border bg-velora-surface p-5 dark:border-velora-dk-border dark:bg-velora-dk-surface">
               {sessionNotice && !apiError && (
-                <View className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 dark:border-amber-500/30 dark:bg-amber-500/10">
-                  <Text className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                <View className="rounded-lg border border-velora-terracotta/30 bg-velora-terracotta-soft px-3.5 py-2.5 dark:bg-velora-dk-terracotta-soft">
+                  <Text className="text-xs text-velora-ink-secondary dark:text-velora-dk-ink-secondary">
                     {sessionNotice}
                   </Text>
                 </View>
               )}
 
               {apiError && (
-                <View className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 dark:border-red-500/30 dark:bg-red-500/10">
-                  <Text className="text-xs font-medium text-red-700 dark:text-red-300">
+                <View className="rounded-lg border border-velora-danger/30 bg-velora-danger-soft px-3.5 py-2.5 dark:bg-velora-dk-danger-soft">
+                  <Text className="text-xs text-velora-danger dark:text-velora-dk-danger">
                     {apiError}
                   </Text>
                 </View>
@@ -150,11 +147,13 @@ export default function LoginScreen() {
             </View>
           </View>
 
-          <View className="flex-row items-center justify-center gap-1 pt-8">
-            <Text className="text-xs text-slate-600 dark:text-slate-400">New to Velora?</Text>
+          <View className="flex-row items-center justify-center gap-1.5 pt-8">
+            <Text className="text-xs text-velora-ink-muted dark:text-velora-dk-ink-muted">
+              New to Velora?
+            </Text>
             <Link href="/register" asChild>
               <Pressable>
-                <Text className="text-xs font-semibold text-velora-teal dark:text-velora-teal-light">
+                <Text className="text-xs font-medium text-velora-sage dark:text-velora-dk-sage">
                   Create account
                 </Text>
               </Pressable>

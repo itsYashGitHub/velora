@@ -54,9 +54,7 @@ export default function RegisterScreen() {
         if (error.details) {
           const mapped: Record<string, string> = {};
           for (const [key, messages] of Object.entries(error.details)) {
-            if (messages[0]) {
-              mapped[key] = messages[0];
-            }
+            if (messages[0]) mapped[key] = messages[0];
           }
           setFieldErrors(mapped);
         }
@@ -70,7 +68,7 @@ export default function RegisterScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-velora-navy">
+    <SafeAreaView className="flex-1 bg-velora-canvas dark:bg-velora-dk-canvas">
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
@@ -81,19 +79,19 @@ export default function RegisterScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View className="gap-6">
-            <View className="gap-2 pt-2">
-              <Text className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+            <View className="gap-2 pt-4">
+              <Text className="text-[28px] font-medium text-velora-ink dark:text-velora-dk-ink">
                 Create account
               </Text>
-              <Text className="text-sm leading-5 text-slate-600 dark:text-slate-400">
-                Your mobile session token is stored securely with Expo SecureStore.
+              <Text className="text-sm leading-5 text-velora-ink-secondary dark:text-velora-dk-ink-secondary">
+                One private account across web, Android, and iOS.
               </Text>
             </View>
 
-            <View className="gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-velora-charcoal">
+            <View className="gap-4 rounded-xl border border-velora-border bg-velora-surface p-5 dark:border-velora-dk-border dark:bg-velora-dk-surface">
               {apiError && (
-                <View className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 dark:border-red-500/30 dark:bg-red-500/10">
-                  <Text className="text-xs font-medium text-red-700 dark:text-red-300">
+                <View className="rounded-lg border border-velora-danger/30 bg-velora-danger-soft px-3.5 py-2.5 dark:bg-velora-dk-danger-soft">
+                  <Text className="text-xs text-velora-danger dark:text-velora-dk-danger">
                     {apiError}
                   </Text>
                 </View>
@@ -150,13 +148,13 @@ export default function RegisterScreen() {
             </View>
           </View>
 
-          <View className="flex-row items-center justify-center gap-1 pt-8">
-            <Text className="text-xs text-slate-600 dark:text-slate-400">
+          <View className="flex-row items-center justify-center gap-1.5 pt-8">
+            <Text className="text-xs text-velora-ink-muted dark:text-velora-dk-ink-muted">
               Already have an account?
             </Text>
             <Link href="/login" asChild>
               <Pressable>
-                <Text className="text-xs font-semibold text-velora-teal dark:text-velora-teal-light">
+                <Text className="text-xs font-medium text-velora-sage dark:text-velora-dk-sage">
                   Sign in
                 </Text>
               </Pressable>

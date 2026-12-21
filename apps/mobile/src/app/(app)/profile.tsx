@@ -1,8 +1,12 @@
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { VeloraApiError } from "@velora/api-client";
-import { COMMON_CURRENCIES, COMMON_TIMEZONES } from "@velora/shared-utils";
-import { extractFieldErrors, updateProfileSchema } from "@velora/validation";
-import { router } from "expo-router";
-import { useState } from "react";
+import { COMMON_CURRENCIES, COMMON_TIMEZONES, getTodayIsoDate } from "@velora/shared-utils";
+import {
+  createFinancialProfileSchema,
+  extractFieldErrors,
+  updateProfileSchema,
+} from "@velora/validation";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -14,10 +18,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FormInput } from "@/components/FormInput";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { ScreenHeader } from "@/components/ScreenHeader";
+import { veloraApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export default function ProfileScreen() {
   const { user, updateProfile } = useAuth();
+  const queryClient = useQueryClient();
 
   const [fullName, setFullName] = useState(user?.fullName ?? "");
   const [preferredCurrency, setPreferredCurrency] = useState(
@@ -28,6 +35,27 @@ export default function ProfileScreen() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [openingBalance, setOpeningBalance] = useState("");
+  const [openingBalanceDate, setOpeningBalanceDate] = useState(getTodayIsoDate());
+  const [financeErrors, setFinanceErrors] = useState<Record<string, string>>({});
+  const [financeApiError, setFinanceApiError] = useState<string | null>(null);
+  const [financeSuccess, setFinanceSuccess] = useState<string | null>(null);
+  const [isSavingFinance, setIsSavingFinance] = useState(false);
+
+  const balanceQuery = useQuery({
+    queryKey: ["balance-summary"],
+    queryFn: ({ signal }) => veloraApiClient.getBalanceSummary(signal),
+  });
+
+  useEffect(() => {
+    if (balanceQuery.data?.configured) {
+      setOpeningBalance(balanceQuery.data.openingBalance);
+      if (balanceQuery.data.openingBalanceDate) {
+        setOpeningBalanceDate(balanceQuery.data.openingBalanceDate);
+      }
+    }
+  }, [balanceQuery.data]);
 
   const handleSave = async () => {
     setApiError(null);
@@ -47,55 +75,78 @@ export default function ProfileScreen() {
     setIsSubmitting(true);
     try {
       await updateProfile(parsed.data);
-      setSuccessMessage("Profile preferences updated.");
+      await queryClient.invalidateQueries({ queryKey: ["balance-summary"] });
+      setSuccessMessage("Preferences updated.");
     } catch (error) {
       setApiError(
-        error instanceof VeloraApiError
-          ? error.message
-          : "Unable to save changes right now."
+        error instanceof VeloraApiError ? error.message : "Unable to save changes right now."
       );
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleSaveOpeningBalance = async () => {
+    setFinanceApiError(null);
+    setFinanceSuccess(null);
+
+    const parsed = createFinancialProfileSchema.safeParse({
+      openingBalance,
+      openingBalanceDate,
+    });
+    if (!parsed.success) {
+      setFinanceErrors(extractFieldErrors(parsed.error));
+      return;
+    }
+
+    setFinanceErrors({});
+    setIsSavingFinance(true);
+    try {
+      if (balanceQuery.data?.configured) {
+        await veloraApiClient.updateFinancialProfile(parsed.data);
+        setFinanceSuccess("Opening balance updated.");
+      } else {
+        await veloraApiClient.createFinancialProfile(parsed.data);
+        setFinanceSuccess("Opening balance saved.");
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["financial-profile"] }),
+        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+      ]);
+    } catch (error) {
+      setFinanceApiError(
+        error instanceof VeloraApiError ? error.message : "Unable to save opening balance."
+      );
+    } finally {
+      setIsSavingFinance(false);
+    }
+  };
+
   return (
-    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-velora-navy">
+    <SafeAreaView className="flex-1 bg-velora-canvas dark:bg-velora-dk-canvas">
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
       >
         <ScrollView
-          contentContainerClassName="px-6 py-6 gap-5"
+          contentContainerClassName="px-5 py-4 gap-5"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View className="flex-row items-center justify-between">
-            <Pressable
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 dark:border-slate-800 dark:bg-velora-charcoal"
-            >
-              <Text className="text-xs font-medium text-slate-700 dark:text-slate-200">Back</Text>
-            </Pressable>
-            <Text className="text-sm font-semibold text-slate-900 dark:text-slate-50">
-              Profile &amp; Preferences
-            </Text>
-            <View className="w-12" />
-          </View>
+          <ScreenHeader title="Profile" />
 
-          <View className="gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-velora-charcoal">
+          <View className="gap-4 rounded-xl border border-velora-border bg-velora-surface p-5 dark:border-velora-dk-border dark:bg-velora-dk-surface">
             {apiError && (
-              <View className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 dark:border-red-500/30 dark:bg-red-500/10">
-                <Text className="text-xs font-medium text-red-700 dark:text-red-300">
+              <View className="rounded-lg border border-velora-danger/30 bg-velora-danger-soft px-3.5 py-2.5 dark:bg-velora-dk-danger-soft">
+                <Text className="text-xs text-velora-danger dark:text-velora-dk-danger">
                   {apiError}
                 </Text>
               </View>
             )}
-
             {successMessage && (
-              <View className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 dark:border-emerald-500/30 dark:bg-emerald-500/10">
-                <Text className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+              <View className="rounded-lg border border-velora-sage/30 bg-velora-sage-soft px-3.5 py-2.5 dark:bg-velora-dk-sage-soft">
+                <Text className="text-xs text-velora-positive dark:text-velora-dk-positive">
                   {successMessage}
                 </Text>
               </View>
@@ -107,7 +158,6 @@ export default function ProfileScreen() {
               onChangeText={setFullName}
               error={fieldErrors.fullName}
             />
-
             <FormInput
               label="Email address"
               value={user?.email ?? ""}
@@ -116,76 +166,108 @@ export default function ProfileScreen() {
             />
 
             <View className="gap-2">
-              <Text className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <Text className="text-xs font-medium text-velora-ink-secondary dark:text-velora-dk-ink-secondary">
                 Preferred currency
               </Text>
               <View className="flex-row flex-wrap gap-2">
-                {COMMON_CURRENCIES.map((item) => {
-                  const selected = preferredCurrency === item.code;
-                  return (
-                    <Pressable
-                      key={item.code}
-                      onPress={() => setPreferredCurrency(item.code)}
-                      className={`rounded-xl border px-3 py-2 ${
-                        selected
-                          ? "border-velora-teal bg-teal-500/10 dark:border-velora-teal-light dark:bg-teal-400/15"
-                          : "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-velora-navy"
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-semibold ${
-                          selected
-                            ? "text-teal-700 dark:text-teal-300"
-                            : "text-slate-700 dark:text-slate-300"
-                        }`}
-                      >
-                        {item.code}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                {COMMON_CURRENCIES.map((item) => (
+                  <Pressable
+                    key={item.code}
+                    onPress={() => setPreferredCurrency(item.code)}
+                    className={`rounded-lg border px-3 py-2 ${
+                      preferredCurrency === item.code
+                        ? "border-velora-sage bg-velora-sage-soft dark:border-velora-dk-sage dark:bg-velora-dk-sage-soft"
+                        : "border-velora-border bg-velora-canvas dark:border-velora-dk-border dark:bg-velora-dk-canvas"
+                    }`}
+                  >
+                    <Text className="text-xs font-medium text-velora-ink dark:text-velora-dk-ink">
+                      {item.code}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
             </View>
 
             <View className="gap-2">
-              <Text className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <Text className="text-xs font-medium text-velora-ink-secondary dark:text-velora-dk-ink-secondary">
                 Timezone
               </Text>
               <View className="flex-row flex-wrap gap-2">
-                {COMMON_TIMEZONES.map((tz) => {
-                  const selected = timezone === tz;
-                  return (
-                    <Pressable
-                      key={tz}
-                      onPress={() => setTimezone(tz)}
-                      className={`rounded-xl border px-3 py-2 ${
-                        selected
-                          ? "border-velora-teal bg-teal-500/10 dark:border-velora-teal-light dark:bg-teal-400/15"
-                          : "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-velora-navy"
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-medium ${
-                          selected
-                            ? "text-teal-700 dark:text-teal-300"
-                            : "text-slate-700 dark:text-slate-300"
-                        }`}
-                      >
-                        {tz}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                {COMMON_TIMEZONES.map((tz) => (
+                  <Pressable
+                    key={tz}
+                    onPress={() => setTimezone(tz)}
+                    className={`rounded-lg border px-3 py-2 ${
+                      timezone === tz
+                        ? "border-velora-sage bg-velora-sage-soft dark:border-velora-dk-sage dark:bg-velora-dk-sage-soft"
+                        : "border-velora-border bg-velora-canvas dark:border-velora-dk-border dark:bg-velora-dk-canvas"
+                    }`}
+                  >
+                    <Text className="text-xs text-velora-ink dark:text-velora-dk-ink">{tz}</Text>
+                  </Pressable>
+                ))}
               </View>
             </View>
 
-            <View className="pt-2">
-              <PrimaryButton
-                label={isSubmitting ? "Saving..." : "Save changes"}
-                onPress={() => void handleSave()}
-                loading={isSubmitting}
-              />
+            <PrimaryButton
+              label={isSubmitting ? "Saving..." : "Save changes"}
+              onPress={() => void handleSave()}
+              loading={isSubmitting}
+            />
+          </View>
+
+          <View className="gap-4 rounded-xl border border-velora-border bg-velora-surface p-5 dark:border-velora-dk-border dark:bg-velora-dk-surface">
+            <View className="gap-1">
+              <Text className="text-sm font-semibold text-velora-ink dark:text-velora-dk-ink">
+                Opening balance
+              </Text>
+              <Text className="text-xs leading-4 text-velora-ink-muted dark:text-velora-dk-ink-muted">
+                Entries dated before this date stay in history but are excluded from your tracked
+                balance.
+              </Text>
             </View>
+
+            {financeApiError && (
+              <View className="rounded-lg border border-velora-danger/30 bg-velora-danger-soft px-3.5 py-2.5 dark:bg-velora-dk-danger-soft">
+                <Text className="text-xs text-velora-danger dark:text-velora-dk-danger">
+                  {financeApiError}
+                </Text>
+              </View>
+            )}
+            {financeSuccess && (
+              <View className="rounded-lg border border-velora-sage/30 bg-velora-sage-soft px-3.5 py-2.5 dark:bg-velora-dk-sage-soft">
+                <Text className="text-xs text-velora-positive dark:text-velora-dk-positive">
+                  {financeSuccess}
+                </Text>
+              </View>
+            )}
+
+            <FormInput
+              label={`Opening balance (${preferredCurrency})`}
+              keyboardType="decimal-pad"
+              placeholder="20000.00"
+              value={openingBalance}
+              onChangeText={setOpeningBalance}
+              error={financeErrors.openingBalance}
+            />
+            <FormInput
+              label="Opening balance date (YYYY-MM-DD)"
+              placeholder="2026-12-21"
+              value={openingBalanceDate}
+              onChangeText={setOpeningBalanceDate}
+              error={financeErrors.openingBalanceDate}
+            />
+            <PrimaryButton
+              label={
+                isSavingFinance
+                  ? "Saving..."
+                  : balanceQuery.data?.configured
+                    ? "Update opening balance"
+                    : "Save opening balance"
+              }
+              loading={isSavingFinance}
+              onPress={() => void handleSaveOpeningBalance()}
+            />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
