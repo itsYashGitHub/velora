@@ -93,6 +93,14 @@ public class UserService {
         return toProfileResponse(user);
     }
 
+    @Transactional(readOnly = true)
+    public String getUserTimezone(UUID userId) {
+        return userPreferenceRepository.findByUserId(userId)
+                .map(UserPreference::getTimezone)
+                .filter(VALID_TIMEZONES::contains)
+                .orElse("Asia/Kolkata");
+    }
+
     @Transactional
     public UserProfileResponse updateCurrentUserProfile(UUID userId, UpdateUserProfileRequest request) {
         User user = findActiveUserById(userId);
