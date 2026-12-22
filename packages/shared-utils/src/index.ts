@@ -325,3 +325,80 @@ export function getRecurringSourceLabel(sourceType: "INCOME" | "EMI" | "SUBSCRIP
       return "Subscription";
   }
 }
+
+export function getNotificationTypeLabel(
+  type:
+    | "BUDGET_WARNING"
+    | "BUDGET_EXCEEDED"
+    | "PROJECTED_OVERSPENDING"
+    | "UNUSUAL_SPENDING"
+    | "LOW_BALANCE"
+    | "UPCOMING_INCOME"
+    | "UPCOMING_EMI"
+    | "UPCOMING_SUBSCRIPTION"
+    | "FINANCIAL_INSIGHT"
+): string {
+  switch (type) {
+    case "BUDGET_WARNING":
+      return "Budget warning";
+    case "BUDGET_EXCEEDED":
+      return "Budget exceeded";
+    case "PROJECTED_OVERSPENDING":
+      return "Projected pace";
+    case "UNUSUAL_SPENDING":
+      return "Unusual spending";
+    case "LOW_BALANCE":
+      return "Low balance";
+    case "UPCOMING_INCOME":
+      return "Expected income";
+    case "UPCOMING_EMI":
+      return "Upcoming EMI";
+    case "UPCOMING_SUBSCRIPTION":
+      return "Upcoming subscription";
+    case "FINANCIAL_INSIGHT":
+      return "Insight";
+  }
+}
+
+export function getInsightCategoryLabel(
+  category: "COMPARISON" | "CATEGORY" | "RECURRING" | "SAVINGS" | "BUDGET" | "UNUSUAL"
+): string {
+  switch (category) {
+    case "COMPARISON":
+      return "Comparison";
+    case "CATEGORY":
+      return "Category";
+    case "RECURRING":
+      return "Recurring";
+    case "SAVINGS":
+      return "Savings";
+    case "BUDGET":
+      return "Budget";
+    case "UNUSUAL":
+      return "Unusual";
+  }
+}
+
+export function formatRelativeTimestamp(isoTimestamp: string): string {
+  const parsed = new Date(isoTimestamp);
+  if (Number.isNaN(parsed.getTime())) {
+    return isoTimestamp;
+  }
+  const diffMs = Date.now() - parsed.getTime();
+  const diffMinutes = Math.floor(diffMs / 60000);
+  if (diffMinutes < 1) {
+    return "Just now";
+  }
+  if (diffMinutes < 60) {
+    return `${diffMinutes}m ago`;
+  }
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) {
+    return `${diffHours}h ago`;
+  }
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) {
+    return `${diffDays}d ago`;
+  }
+  return formatDisplayDate(isoTimestamp);
+}

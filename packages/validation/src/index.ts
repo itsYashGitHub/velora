@@ -1,7 +1,19 @@
 import { z } from "zod";
 import type {
   AccountStatus,
+  AffordabilityCheckPayload,
+  AffordabilityResult,
+  AffordabilityStatus,
+  AiConversationDetail,
+  AiConversationSummary,
+  AiMessage,
+  AiMessageRole,
+  AiMonthlyReviewResponse,
+  AiMonthlyReviewSummary,
+  AiStatusResponse,
   ApiError,
+  GenerateMonthlyReviewPayload,
+  SendAiMessageResponse,
   ApiResponse,
   AuthResponse,
   BalanceSummary,
@@ -15,8 +27,27 @@ import type {
   CreateRecurringIncomePayload,
   CreateTransactionPayload,
   DeleteResponse,
+  DemoStatusResponse,
   FinancialProfile,
+  BalanceProjectionResponse,
+  CategoryComparisonItem,
+  ComparisonMode,
+  FinancialHealthIndicator,
+  FinancialHealthResponse,
   HealthCheckData,
+  InsightCategory,
+  InsightSeverity,
+  InsightsOverviewResponse,
+  NotificationEvaluationResponse,
+  NotificationItem,
+  NotificationSeverity,
+  NotificationStatus,
+  NotificationType,
+  RecurringCommitmentSummary,
+  SpendingInsight,
+  SpendingInsightsResponse,
+  UnreadCountResponse,
+  UnusualSpendingObservation,
   LoginPayload,
   LogoutResponse,
   MonthlyAnalyticsSummary,
@@ -151,6 +182,14 @@ export const userProfileSchema: z.ZodType<UserProfile> = z.object({
   preferences: userPreferencesSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
+  isDemo: z.boolean().optional(),
+});
+
+export const demoStatusSchema: z.ZodType<DemoStatusResponse> = z.object({
+  enabled: z.boolean(),
+  email: z.string().nullable(),
+  fullName: z.string().nullable(),
+  passwordLoginEnabled: z.boolean(),
 });
 
 export const authResponseSchema: z.ZodType<AuthResponse> = z.object({
@@ -269,6 +308,7 @@ export const financialProfileSchema: z.ZodType<FinancialProfile> = z.object({
   id: z.string(),
   openingBalance: z.string(),
   openingBalanceDate: z.string(),
+  lowBalanceThreshold: z.string().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -276,16 +316,26 @@ export const financialProfileSchema: z.ZodType<FinancialProfile> = z.object({
 export const createFinancialProfileSchema: z.ZodType<CreateFinancialProfilePayload> = z.object({
   openingBalance: nonNegativeMoneySchema,
   openingBalanceDate: isoDateSchema,
+  lowBalanceThreshold: nonNegativeMoneySchema.nullable().optional(),
 });
 
 export const updateFinancialProfileSchema: z.ZodType<UpdateFinancialProfilePayload> = z
   .object({
     openingBalance: nonNegativeMoneySchema.optional(),
     openingBalanceDate: isoDateSchema.optional(),
+    lowBalanceThreshold: nonNegativeMoneySchema.nullable().optional(),
+    clearLowBalanceThreshold: z.boolean().optional(),
   })
-  .refine((data) => data.openingBalance !== undefined || data.openingBalanceDate !== undefined, {
-    message: "Provide an opening balance or opening balance date.",
-  });
+  .refine(
+    (data) =>
+      data.openingBalance !== undefined ||
+      data.openingBalanceDate !== undefined ||
+      data.lowBalanceThreshold !== undefined ||
+      data.clearLowBalanceThreshold !== undefined,
+    {
+      message: "Provide a field to update.",
+    }
+  );
 
 export const balanceSummarySchema: z.ZodType<BalanceSummary> = z.object({
   configured: z.boolean(),
@@ -672,6 +722,385 @@ export const categorySpendingApiResponseSchema = createApiResponseSchema(
 export const monthlyComparisonApiResponseSchema = createApiResponseSchema(
   monthlyComparisonResponseSchema
 );
+
+// ---- Milestone 5 Schemas ----
+
+export const insightCategorySchema: z.ZodType<InsightCategory> = z.enum([
+  "COMPARISON",
+  "CATEGORY",
+  "RECURRING",
+  "SAVINGS",
+  "BUDGET",
+  "UNUSUAL",
+]);
+export const insightSeveritySchema: z.ZodType<InsightSeverity> = z.enum([
+  "INFO",
+  "WARNING",
+  "CRITICAL",
+]);
+export const comparisonModeSchema: z.ZodType<ComparisonMode> = z.enum([
+  "MONTH_TO_DATE",
+  "FULL_MONTH",
+]);
+
+export const spendingInsightSchema: z.ZodType<SpendingInsight> = z.object({
+  id: z.string(),
+  category: insightCategorySchema,
+  title: z.string(),
+  explanation: z.string(),
+  amount: z.string().nullable(),
+  percentage: z.string().nullable(),
+  comparisonPeriod: z.string(),
+  recommendedAction: z.string().nullable(),
+  severity: insightSeveritySchema,
+});
+
+export const categoryComparisonItemSchema: z.ZodType<CategoryComparisonItem> = z.object({
+  categoryId: z.string(),
+  categoryName: z.string(),
+  currentAmount: z.string(),
+  previousAmount: z.string(),
+  deltaAmount: z.string(),
+  deltaPercent: z.string().nullable(),
+  threeMonthAverage: z.string().nullable(),
+  sharePercent: z.string(),
+});
+
+export const recurringCommitmentSummarySchema: z.ZodType<RecurringCommitmentSummary> = z.object({
+  monthlyRecurringIncome: z.string(),
+  monthlyEmiTotal: z.string(),
+  monthlySubscriptionTotal: z.string(),
+  totalMonthlyCommitments: z.string(),
+  commitmentsPercentOfIncome: z.string().nullable(),
+  activeIncomeSchedules: z.number(),
+  activeEmiSchedules: z.number(),
+  activeSubscriptionSchedules: z.number(),
+});
+
+export const unusualSpendingObservationSchema: z.ZodType<UnusualSpendingObservation> = z.object({
+  categoryId: z.string(),
+  categoryName: z.string(),
+  observedDate: z.string(),
+  observedAmount: z.string(),
+  historicalAverage: z.string(),
+  ratioPercent: z.string(),
+  baselineMonths: z.number(),
+  explanation: z.string(),
+});
+
+export const spendingInsightsResponseSchema: z.ZodType<SpendingInsightsResponse> = z.object({
+  yearMonth: z.string(),
+  comparisonMode: comparisonModeSchema,
+  comparisonLabel: z.string(),
+  preferredCurrency: z.string(),
+  currentIncome: z.string(),
+  previousIncome: z.string(),
+  incomeDeltaAmount: z.string(),
+  incomeDeltaPercent: z.string().nullable(),
+  currentExpenses: z.string(),
+  previousExpenses: z.string(),
+  expenseDeltaAmount: z.string(),
+  expenseDeltaPercent: z.string().nullable(),
+  currentSavings: z.string(),
+  previousSavings: z.string(),
+  savingsDeltaAmount: z.string(),
+  savingsRatePercent: z.string().nullable(),
+  recurringSummary: recurringCommitmentSummarySchema,
+  categoryComparisons: z.array(categoryComparisonItemSchema),
+  unusualObservations: z.array(unusualSpendingObservationSchema),
+  insights: z.array(spendingInsightSchema),
+  hasSufficientHistory: z.boolean(),
+});
+
+export const balanceProjectionResponseSchema: z.ZodType<BalanceProjectionResponse> = z.object({
+  status: z.enum(["AVAILABLE", "INSUFFICIENT_HISTORY", "UNCONFIGURED"]),
+  yearMonth: z.string(),
+  asOfDate: z.string(),
+  daysElapsed: z.number(),
+  daysRemaining: z.number(),
+  preferredCurrency: z.string(),
+  currentTrackedBalance: z.string(),
+  expectedRemainingIncome: z.string(),
+  expectedRemainingRecurringExpenses: z.string(),
+  estimatedRemainingVariableExpenses: z.string(),
+  projectedMonthEndBalance: z.string().nullable(),
+  dailyVariableEstimate: z.string().nullable(),
+  baselineMonthsUsed: z.number(),
+  baselineExpenseCount: z.number(),
+  upcomingIncomeItems: z.array(
+    z.object({
+      scheduleId: z.string(),
+      sourceType: recurringSourceTypeSchema,
+      name: z.string(),
+      amount: z.string(),
+      expectedDate: z.string(),
+    })
+  ),
+  upcomingExpenseItems: z.array(
+    z.object({
+      scheduleId: z.string(),
+      sourceType: recurringSourceTypeSchema,
+      name: z.string(),
+      amount: z.string(),
+      expectedDate: z.string(),
+    })
+  ),
+  methodology: z.string(),
+  disclaimer: z.string(),
+  message: z.string(),
+});
+
+export const financialHealthIndicatorSchema: z.ZodType<FinancialHealthIndicator> = z.object({
+  key: z.string(),
+  label: z.string(),
+  available: z.boolean(),
+  valueDisplay: z.string().nullable(),
+  numericValue: z.string().nullable(),
+  unit: z.string().nullable(),
+  status: z.enum(["GOOD", "WATCH", "CAUTION", "NEUTRAL"]),
+  explanation: z.string(),
+  comparisonLabel: z.string().nullable(),
+});
+
+export const financialHealthResponseSchema: z.ZodType<FinancialHealthResponse> = z.object({
+  yearMonth: z.string(),
+  comparisonMode: comparisonModeSchema,
+  preferredCurrency: z.string(),
+  savingsRate: financialHealthIndicatorSchema,
+  budgetUtilization: financialHealthIndicatorSchema,
+  incomeVsExpenses: financialHealthIndicatorSchema,
+  momSpendingChange: financialHealthIndicatorSchema,
+  recurringCommitments: financialHealthIndicatorSchema,
+  balanceComparison: financialHealthIndicatorSchema,
+  previousMonthEndBalance: z.string().nullable(),
+  currentTrackedBalance: z.string(),
+  balanceDelta: z.string().nullable(),
+});
+
+export const insightsOverviewResponseSchema: z.ZodType<InsightsOverviewResponse> = z.object({
+  yearMonth: z.string(),
+  preferredCurrency: z.string(),
+  spending: spendingInsightsResponseSchema,
+  projection: balanceProjectionResponseSchema,
+  financialHealth: financialHealthResponseSchema,
+  unreadNotifications: z.number(),
+});
+
+export const notificationTypeSchema: z.ZodType<NotificationType> = z.enum([
+  "BUDGET_WARNING",
+  "BUDGET_EXCEEDED",
+  "PROJECTED_OVERSPENDING",
+  "UNUSUAL_SPENDING",
+  "LOW_BALANCE",
+  "UPCOMING_INCOME",
+  "UPCOMING_EMI",
+  "UPCOMING_SUBSCRIPTION",
+  "FINANCIAL_INSIGHT",
+]);
+
+export const notificationSeveritySchema: z.ZodType<NotificationSeverity> = z.enum([
+  "INFO",
+  "WARNING",
+  "CRITICAL",
+]);
+
+export const notificationStatusSchema: z.ZodType<NotificationStatus> = z.enum([
+  "UNREAD",
+  "READ",
+  "DISMISSED",
+]);
+
+export const notificationItemSchema: z.ZodType<NotificationItem> = z.object({
+  id: z.string(),
+  type: notificationTypeSchema,
+  title: z.string(),
+  description: z.string(),
+  severity: notificationSeveritySchema,
+  status: notificationStatusSchema,
+  relatedEntityType: z.string().nullable(),
+  relatedEntityId: z.string().nullable(),
+  createdAt: z.string(),
+  readAt: z.string().nullable(),
+  dismissedAt: z.string().nullable(),
+});
+
+export const unreadCountResponseSchema: z.ZodType<UnreadCountResponse> = z.object({
+  unreadCount: z.number(),
+});
+
+export const notificationEvaluationResponseSchema: z.ZodType<NotificationEvaluationResponse> =
+  z.object({
+    createdCount: z.number(),
+  });
+
+export const spendingInsightsApiResponseSchema = createApiResponseSchema(
+  spendingInsightsResponseSchema
+);
+export const balanceProjectionApiResponseSchema = createApiResponseSchema(
+  balanceProjectionResponseSchema
+);
+export const financialHealthApiResponseSchema = createApiResponseSchema(
+  financialHealthResponseSchema
+);
+export const insightsOverviewApiResponseSchema = createApiResponseSchema(
+  insightsOverviewResponseSchema
+);
+export const notificationPageApiResponseSchema = createApiResponseSchema(
+  createPagedResponseSchema(notificationItemSchema)
+);
+export const notificationApiResponseSchema = createApiResponseSchema(notificationItemSchema);
+export const unreadCountApiResponseSchema = createApiResponseSchema(unreadCountResponseSchema);
+export const notificationEvaluationApiResponseSchema = createApiResponseSchema(
+  notificationEvaluationResponseSchema
+);
+
+// ---- Milestone 6: Velora AI Schemas ----
+
+export const aiMessageRoleSchema: z.ZodType<AiMessageRole> = z.enum(["USER", "ASSISTANT"]);
+
+export const affordabilityStatusSchema: z.ZodType<AffordabilityStatus> = z.enum([
+  "COMFORTABLE",
+  "CAUTION",
+  "NOT_RECOMMENDED",
+  "INSUFFICIENT_DATA",
+]);
+
+export const aiStatusResponseSchema: z.ZodType<AiStatusResponse> = z.object({
+  enabled: z.boolean(),
+  configured: z.boolean(),
+  available: z.boolean(),
+  provider: z.string(),
+  model: z.string(),
+  privacyDisclosure: z.string(),
+  adviceDisclaimer: z.string(),
+  suggestedQuestions: z.array(z.string()),
+  unavailableReason: z.string().nullable(),
+});
+
+export const aiConversationSummarySchema: z.ZodType<AiConversationSummary> = z.object({
+  id: z.string(),
+  title: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const aiMessageSchema: z.ZodType<AiMessage> = z.object({
+  id: z.string(),
+  role: aiMessageRoleSchema,
+  content: z.string(),
+  metadataJson: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const aiConversationDetailSchema: z.ZodType<AiConversationDetail> = z.object({
+  id: z.string(),
+  title: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  messages: z.array(aiMessageSchema),
+});
+
+export const affordabilityResultSchema: z.ZodType<AffordabilityResult> = z.object({
+  purchaseAmount: z.string(),
+  description: z.string().nullable(),
+  preferredCurrency: z.string(),
+  status: affordabilityStatusSchema,
+  currentTrackedBalance: z.string(),
+  balanceAfterPurchase: z.string(),
+  remainingMonthlyBudget: z.string().nullable(),
+  expectedRemainingIncome: z.string(),
+  upcomingRecurringExpenses: z.string(),
+  estimatedRemainingVariableExpenses: z.string(),
+  projectedMonthEndBalanceBefore: z.string().nullable(),
+  projectedMonthEndBalanceAfter: z.string().nullable(),
+  reasons: z.array(z.string()),
+  disclaimer: z.string(),
+  aiExplanation: z.string().nullable(),
+  aiExplanationAvailable: z.boolean(),
+});
+
+export const affordabilityCheckSchema: z.ZodType<AffordabilityCheckPayload> = z.object({
+  amount: positiveMoneySchema,
+  description: z
+    .string()
+    .trim()
+    .max(120, "Description must be 120 characters or fewer.")
+    .optional(),
+});
+
+export const sendAiMessageSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, "Please enter a question.")
+    .max(2000, "Messages must be 2,000 characters or fewer."),
+});
+
+export const sendAiMessageResponseSchema: z.ZodType<SendAiMessageResponse> = z.object({
+  conversationId: z.string(),
+  conversationTitle: z.string(),
+  userMessage: aiMessageSchema,
+  assistantMessage: aiMessageSchema,
+  affordability: affordabilityResultSchema.nullable(),
+});
+
+export const aiMonthlyReviewSummarySchema: z.ZodType<AiMonthlyReviewSummary> = z.object({
+  yearMonth: z.string(),
+  preferredCurrency: z.string(),
+  totalIncome: z.string(),
+  totalExpenses: z.string(),
+  netSavings: z.string(),
+  savingsRatePercent: z.string().nullable(),
+  budgetAmount: z.string().nullable(),
+  budgetUtilizationPercent: z.string().nullable(),
+  recurringEmiTotal: z.string(),
+  recurringSubscriptionTotal: z.string(),
+  totalRecurringCommitments: z.string(),
+  topCategories: z.array(
+    z.object({
+      categoryName: z.string(),
+      amount: z.string(),
+      sharePercent: z.string(),
+    })
+  ),
+  highlights: z.array(z.string()),
+  attentionAreas: z.array(z.string()),
+  hasSufficientData: z.boolean(),
+});
+
+export const aiMonthlyReviewResponseSchema: z.ZodType<AiMonthlyReviewResponse> = z.object({
+  yearMonth: z.string(),
+  preferredCurrency: z.string(),
+  cached: z.boolean(),
+  providerUsed: z.string(),
+  generatedAt: z.string(),
+  summary: aiMonthlyReviewSummarySchema,
+  narrative: z.string(),
+  aiNarrativeAvailable: z.boolean(),
+  disclaimer: z.string(),
+});
+
+export const generateMonthlyReviewSchema: z.ZodType<GenerateMonthlyReviewPayload> = z.object({
+  yearMonth: yearMonthSchema,
+  forceRefresh: z.boolean().optional(),
+});
+
+export const aiStatusApiResponseSchema = createApiResponseSchema(aiStatusResponseSchema);
+export const aiConversationSummaryApiResponseSchema = createApiResponseSchema(
+  aiConversationSummarySchema
+);
+export const aiConversationPageApiResponseSchema = createApiResponseSchema(
+  createPagedResponseSchema(aiConversationSummarySchema)
+);
+export const aiConversationDetailApiResponseSchema = createApiResponseSchema(
+  aiConversationDetailSchema
+);
+export const sendAiMessageApiResponseSchema = createApiResponseSchema(sendAiMessageResponseSchema);
+export const affordabilityApiResponseSchema = createApiResponseSchema(affordabilityResultSchema);
+export const aiMonthlyReviewApiResponseSchema = createApiResponseSchema(
+  aiMonthlyReviewResponseSchema
+);
+export const demoStatusApiResponseSchema = createApiResponseSchema(demoStatusSchema);
 
 export function parseHealthApiResponse(payload: unknown): ApiResponse<HealthCheckData> {
   return healthApiResponseSchema.parse(payload);

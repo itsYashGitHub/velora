@@ -75,6 +75,14 @@ export interface UserProfile {
   preferences: UserPreferences;
   createdAt: string;
   updatedAt: string;
+  isDemo?: boolean;
+}
+
+export interface DemoStatusResponse {
+  enabled: boolean;
+  email: string | null;
+  fullName: string | null;
+  passwordLoginEnabled: boolean;
 }
 
 export interface RegisterPayload {
@@ -133,6 +141,7 @@ export interface FinancialProfile {
   id: string;
   openingBalance: string;
   openingBalanceDate: string;
+  lowBalanceThreshold: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -140,11 +149,14 @@ export interface FinancialProfile {
 export interface CreateFinancialProfilePayload {
   openingBalance: string;
   openingBalanceDate: string;
+  lowBalanceThreshold?: string | null;
 }
 
 export interface UpdateFinancialProfilePayload {
   openingBalance?: string;
   openingBalanceDate?: string;
+  lowBalanceThreshold?: string | null;
+  clearLowBalanceThreshold?: boolean;
 }
 
 export interface BalanceSummary {
@@ -416,4 +428,308 @@ export interface MonthlyComparisonPoint {
 export interface MonthlyComparisonResponse {
   preferredCurrency: string;
   months: MonthlyComparisonPoint[];
+}
+
+// ---- Milestone 5: Financial Intelligence, Projections, Health & Notifications ----
+
+export type InsightCategory =
+  | "COMPARISON"
+  | "CATEGORY"
+  | "RECURRING"
+  | "SAVINGS"
+  | "BUDGET"
+  | "UNUSUAL";
+
+export type InsightSeverity = "INFO" | "WARNING" | "CRITICAL";
+
+export type ComparisonMode = "MONTH_TO_DATE" | "FULL_MONTH";
+
+export interface SpendingInsight {
+  id: string;
+  category: InsightCategory;
+  title: string;
+  explanation: string;
+  amount: string | null;
+  percentage: string | null;
+  comparisonPeriod: string;
+  recommendedAction: string | null;
+  severity: InsightSeverity;
+}
+
+export interface CategoryComparisonItem {
+  categoryId: string;
+  categoryName: string;
+  currentAmount: string;
+  previousAmount: string;
+  deltaAmount: string;
+  deltaPercent: string | null;
+  threeMonthAverage: string | null;
+  sharePercent: string;
+}
+
+export interface RecurringCommitmentSummary {
+  monthlyRecurringIncome: string;
+  monthlyEmiTotal: string;
+  monthlySubscriptionTotal: string;
+  totalMonthlyCommitments: string;
+  commitmentsPercentOfIncome: string | null;
+  activeIncomeSchedules: number;
+  activeEmiSchedules: number;
+  activeSubscriptionSchedules: number;
+}
+
+export interface UnusualSpendingObservation {
+  categoryId: string;
+  categoryName: string;
+  observedDate: string;
+  observedAmount: string;
+  historicalAverage: string;
+  ratioPercent: string;
+  baselineMonths: number;
+  explanation: string;
+}
+
+export interface SpendingInsightsResponse {
+  yearMonth: string;
+  comparisonMode: ComparisonMode;
+  comparisonLabel: string;
+  preferredCurrency: string;
+  currentIncome: string;
+  previousIncome: string;
+  incomeDeltaAmount: string;
+  incomeDeltaPercent: string | null;
+  currentExpenses: string;
+  previousExpenses: string;
+  expenseDeltaAmount: string;
+  expenseDeltaPercent: string | null;
+  currentSavings: string;
+  previousSavings: string;
+  savingsDeltaAmount: string;
+  savingsRatePercent: string | null;
+  recurringSummary: RecurringCommitmentSummary;
+  categoryComparisons: CategoryComparisonItem[];
+  unusualObservations: UnusualSpendingObservation[];
+  insights: SpendingInsight[];
+  hasSufficientHistory: boolean;
+}
+
+export type ProjectionStatus = "AVAILABLE" | "INSUFFICIENT_HISTORY" | "UNCONFIGURED";
+
+export interface ProjectionScheduleItem {
+  scheduleId: string;
+  sourceType: RecurringSourceType;
+  name: string;
+  amount: string;
+  expectedDate: string;
+}
+
+export interface BalanceProjectionResponse {
+  status: ProjectionStatus;
+  yearMonth: string;
+  asOfDate: string;
+  daysElapsed: number;
+  daysRemaining: number;
+  preferredCurrency: string;
+  currentTrackedBalance: string;
+  expectedRemainingIncome: string;
+  expectedRemainingRecurringExpenses: string;
+  estimatedRemainingVariableExpenses: string;
+  projectedMonthEndBalance: string | null;
+  dailyVariableEstimate: string | null;
+  baselineMonthsUsed: number;
+  baselineExpenseCount: number;
+  upcomingIncomeItems: ProjectionScheduleItem[];
+  upcomingExpenseItems: ProjectionScheduleItem[];
+  methodology: string;
+  disclaimer: string;
+  message: string;
+}
+
+export interface FinancialHealthIndicator {
+  key: string;
+  label: string;
+  available: boolean;
+  valueDisplay: string | null;
+  numericValue: string | null;
+  unit: string | null;
+  status: "GOOD" | "WATCH" | "CAUTION" | "NEUTRAL";
+  explanation: string;
+  comparisonLabel: string | null;
+}
+
+export interface FinancialHealthResponse {
+  yearMonth: string;
+  comparisonMode: ComparisonMode;
+  preferredCurrency: string;
+  savingsRate: FinancialHealthIndicator;
+  budgetUtilization: FinancialHealthIndicator;
+  incomeVsExpenses: FinancialHealthIndicator;
+  momSpendingChange: FinancialHealthIndicator;
+  recurringCommitments: FinancialHealthIndicator;
+  balanceComparison: FinancialHealthIndicator;
+  previousMonthEndBalance: string | null;
+  currentTrackedBalance: string;
+  balanceDelta: string | null;
+}
+
+export interface InsightsOverviewResponse {
+  yearMonth: string;
+  preferredCurrency: string;
+  spending: SpendingInsightsResponse;
+  projection: BalanceProjectionResponse;
+  financialHealth: FinancialHealthResponse;
+  unreadNotifications: number;
+}
+
+export type NotificationType =
+  | "BUDGET_WARNING"
+  | "BUDGET_EXCEEDED"
+  | "PROJECTED_OVERSPENDING"
+  | "UNUSUAL_SPENDING"
+  | "LOW_BALANCE"
+  | "UPCOMING_INCOME"
+  | "UPCOMING_EMI"
+  | "UPCOMING_SUBSCRIPTION"
+  | "FINANCIAL_INSIGHT";
+
+export type NotificationSeverity = "INFO" | "WARNING" | "CRITICAL";
+
+export type NotificationStatus = "UNREAD" | "READ" | "DISMISSED";
+
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  title: string;
+  description: string;
+  severity: NotificationSeverity;
+  status: NotificationStatus;
+  relatedEntityType: string | null;
+  relatedEntityId: string | null;
+  createdAt: string;
+  readAt: string | null;
+  dismissedAt: string | null;
+}
+
+export interface UnreadCountResponse {
+  unreadCount: number;
+}
+
+export interface NotificationEvaluationResponse {
+  createdCount: number;
+}
+
+// ---- Milestone 6: Velora AI Personal Financial Assistant ----
+
+export type AiMessageRole = "USER" | "ASSISTANT";
+
+export type AffordabilityStatus =
+  | "COMFORTABLE"
+  | "CAUTION"
+  | "NOT_RECOMMENDED"
+  | "INSUFFICIENT_DATA";
+
+export interface AiStatusResponse {
+  enabled: boolean;
+  configured: boolean;
+  available: boolean;
+  provider: string;
+  model: string;
+  privacyDisclosure: string;
+  adviceDisclaimer: string;
+  suggestedQuestions: string[];
+  unavailableReason: string | null;
+}
+
+export interface AiConversationSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AffordabilityResult {
+  purchaseAmount: string;
+  description: string | null;
+  preferredCurrency: string;
+  status: AffordabilityStatus;
+  currentTrackedBalance: string;
+  balanceAfterPurchase: string;
+  remainingMonthlyBudget: string | null;
+  expectedRemainingIncome: string;
+  upcomingRecurringExpenses: string;
+  estimatedRemainingVariableExpenses: string;
+  projectedMonthEndBalanceBefore: string | null;
+  projectedMonthEndBalanceAfter: string | null;
+  reasons: string[];
+  disclaimer: string;
+  aiExplanation: string | null;
+  aiExplanationAvailable: boolean;
+}
+
+export interface AffordabilityCheckPayload {
+  amount: string;
+  description?: string;
+}
+
+export interface AiMessage {
+  id: string;
+  role: AiMessageRole;
+  content: string;
+  metadataJson: string | null;
+  createdAt: string;
+}
+
+export interface AiConversationDetail {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: AiMessage[];
+}
+
+export interface SendAiMessageResponse {
+  conversationId: string;
+  conversationTitle: string;
+  userMessage: AiMessage;
+  assistantMessage: AiMessage;
+  affordability: AffordabilityResult | null;
+}
+
+export interface AiMonthlyReviewSummary {
+  yearMonth: string;
+  preferredCurrency: string;
+  totalIncome: string;
+  totalExpenses: string;
+  netSavings: string;
+  savingsRatePercent: string | null;
+  budgetAmount: string | null;
+  budgetUtilizationPercent: string | null;
+  recurringEmiTotal: string;
+  recurringSubscriptionTotal: string;
+  totalRecurringCommitments: string;
+  topCategories: Array<{
+    categoryName: string;
+    amount: string;
+    sharePercent: string;
+  }>;
+  highlights: string[];
+  attentionAreas: string[];
+  hasSufficientData: boolean;
+}
+
+export interface AiMonthlyReviewResponse {
+  yearMonth: string;
+  preferredCurrency: string;
+  cached: boolean;
+  providerUsed: string;
+  generatedAt: string;
+  summary: AiMonthlyReviewSummary;
+  narrative: string;
+  aiNarrativeAvailable: boolean;
+  disclaimer: string;
+}
+
+export interface GenerateMonthlyReviewPayload {
+  yearMonth: string;
+  forceRefresh?: boolean;
 }

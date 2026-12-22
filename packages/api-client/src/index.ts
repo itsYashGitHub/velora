@@ -1,7 +1,16 @@
 import type {
+  AffordabilityCheckPayload,
+  AffordabilityResult,
+  AiConversationDetail,
+  AiConversationSummary,
+  AiMonthlyReviewResponse,
+  AiStatusResponse,
   ApiResponse,
   AuthClientPlatform,
   AuthResponse,
+  GenerateMonthlyReviewPayload,
+  SendAiMessageResponse,
+  BalanceProjectionResponse,
   BalanceSummary,
   Category,
   CategoryBudgetProgress,
@@ -12,13 +21,19 @@ import type {
   CreateRecurringIncomePayload,
   CreateTransactionPayload,
   DeleteResponse,
+  DemoStatusResponse,
+  FinancialHealthResponse,
   FinancialProfile,
   HealthCheckData,
+  InsightsOverviewResponse,
   LoginPayload,
   LogoutResponse,
   MonthlyAnalyticsSummary,
   MonthlyBudgetProgress,
   MonthlyComparisonResponse,
+  NotificationEvaluationResponse,
+  NotificationItem,
+  NotificationStatus,
   PagedResponse,
   ProcessDueResponse,
   RecurringExpenseKind,
@@ -26,9 +41,11 @@ import type {
   RecurringIncomeSchedule,
   RefreshTokenPayload,
   RegisterPayload,
+  SpendingInsightsResponse,
   Transaction,
   TransactionFilters,
   TransactionType,
+  UnreadCountResponse,
   UpcomingRecurringOverview,
   UpdateCategoryPayload,
   UpdateFinancialProfilePayload,
@@ -42,7 +59,15 @@ import type {
 } from "@velora/shared-types";
 import { normalizeBaseUrl } from "@velora/shared-utils";
 import {
+  affordabilityApiResponseSchema,
+  aiConversationDetailApiResponseSchema,
+  aiConversationPageApiResponseSchema,
+  aiConversationSummaryApiResponseSchema,
+  aiMonthlyReviewApiResponseSchema,
+  aiStatusApiResponseSchema,
   authApiResponseSchema,
+  sendAiMessageApiResponseSchema,
+  balanceProjectionApiResponseSchema,
   balanceSummaryApiResponseSchema,
   categoryApiResponseSchema,
   categoryBudgetApiResponseSchema,
@@ -50,20 +75,28 @@ import {
   categoryListApiResponseSchema,
   categorySpendingApiResponseSchema,
   deleteApiResponseSchema,
+  demoStatusApiResponseSchema,
+  financialHealthApiResponseSchema,
   financialProfileApiResponseSchema,
+  insightsOverviewApiResponseSchema,
   logoutApiResponseSchema,
   monthlyAnalyticsSummaryApiResponseSchema,
   monthlyBudgetApiResponseSchema,
   monthlyBudgetListApiResponseSchema,
   monthlyComparisonApiResponseSchema,
+  notificationApiResponseSchema,
+  notificationEvaluationApiResponseSchema,
+  notificationPageApiResponseSchema,
   parseHealthApiResponse,
   processDueApiResponseSchema,
   recurringExpenseApiResponseSchema,
   recurringExpenseListApiResponseSchema,
   recurringIncomeApiResponseSchema,
   recurringIncomeListApiResponseSchema,
+  spendingInsightsApiResponseSchema,
   transactionApiResponseSchema,
   transactionPageApiResponseSchema,
+  unreadCountApiResponseSchema,
   upcomingRecurringApiResponseSchema,
   userProfileApiResponseSchema,
 } from "@velora/validation";
@@ -96,11 +129,14 @@ export interface VeloraApiClientConfig {
   getRefreshToken?: () => Promise<string | null> | string | null;
   onTokensRefreshed?: (session: AuthResponse) => Promise<void> | void;
   onSessionExpired?: () => Promise<void> | void;
+  onDemoReadOnly?: (message: string) => void;
 }
 
 export interface VeloraApiClient {
   readonly baseUrl: string;
   getHealth(signal?: AbortSignal): Promise<HealthCheckData>;
+  getDemoStatus(signal?: AbortSignal): Promise<DemoStatusResponse>;
+  loginDemo(signal?: AbortSignal): Promise<AuthResponse>;
   register(payload: RegisterPayload, signal?: AbortSignal): Promise<AuthResponse>;
   login(payload: LoginPayload, signal?: AbortSignal): Promise<AuthResponse>;
   refresh(payload?: RefreshTokenPayload, signal?: AbortSignal): Promise<AuthResponse>;
@@ -203,6 +239,50 @@ export interface VeloraApiClient {
     months?: number,
     signal?: AbortSignal
   ): Promise<MonthlyComparisonResponse>;
+  // Insights & Notifications (Milestone 5)
+  getInsightsOverview(yearMonth?: string, signal?: AbortSignal): Promise<InsightsOverviewResponse>;
+  getSpendingInsights(yearMonth?: string, signal?: AbortSignal): Promise<SpendingInsightsResponse>;
+  getBalanceProjection(yearMonth?: string, signal?: AbortSignal): Promise<BalanceProjectionResponse>;
+  getFinancialHealth(yearMonth?: string, signal?: AbortSignal): Promise<FinancialHealthResponse>;
+  listNotifications(
+    options?: { status?: NotificationStatus; page?: number; size?: number },
+    signal?: AbortSignal
+  ): Promise<PagedResponse<NotificationItem>>;
+  getUnreadNotificationCount(signal?: AbortSignal): Promise<UnreadCountResponse>;
+  markNotificationRead(id: string, signal?: AbortSignal): Promise<NotificationItem>;
+  markAllNotificationsRead(signal?: AbortSignal): Promise<{ updatedCount: number }>;
+  dismissNotification(id: string, signal?: AbortSignal): Promise<NotificationItem>;
+  evaluateNotifications(signal?: AbortSignal): Promise<NotificationEvaluationResponse>;
+  // Velora AI (Milestone 6)
+  getAiStatus(signal?: AbortSignal): Promise<AiStatusResponse>;
+  createAiConversation(title?: string, signal?: AbortSignal): Promise<AiConversationSummary>;
+  listAiConversations(
+    page?: number,
+    size?: number,
+    signal?: AbortSignal
+  ): Promise<PagedResponse<AiConversationSummary>>;
+  getAiConversation(
+    conversationId: string,
+    signal?: AbortSignal
+  ): Promise<AiConversationDetail>;
+  deleteAiConversation(conversationId: string, signal?: AbortSignal): Promise<DeleteResponse>;
+  sendAiMessage(
+    conversationId: string,
+    content: string,
+    signal?: AbortSignal
+  ): Promise<SendAiMessageResponse>;
+  checkAffordability(
+    payload: AffordabilityCheckPayload,
+    signal?: AbortSignal
+  ): Promise<AffordabilityResult>;
+  getCachedMonthlyReview(
+    yearMonth: string,
+    signal?: AbortSignal
+  ): Promise<AiMonthlyReviewResponse | null>;
+  generateMonthlyReview(
+    payload: GenerateMonthlyReviewPayload,
+    signal?: AbortSignal
+  ): Promise<AiMonthlyReviewResponse>;
 }
 
 const DEFAULT_TIMEOUT_MS = 10000;
@@ -213,6 +293,7 @@ interface RequestOptions {
   signal?: AbortSignal;
   includeAuth?: boolean;
   allowRefreshRetry?: boolean;
+  timeoutMs?: number;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -269,7 +350,7 @@ export function createVeloraApiClient(config: VeloraApiClientConfig): VeloraApiC
 
   async function executeRequest(path: string, options: RequestOptions = {}): Promise<unknown> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? timeoutMs);
 
     const onExternalAbort = () => controller.abort();
     options.signal?.addEventListener("abort", onExternalAbort, { once: true });
@@ -317,6 +398,12 @@ export function createVeloraApiClient(config: VeloraApiClientConfig): VeloraApiC
 
       if (!response.ok) {
         const apiError = (payload as ApiResponse<unknown> | null)?.error;
+        if (apiError?.code === "DEMO_READ_ONLY") {
+          config.onDemoReadOnly?.(
+            apiError.message ??
+              "This is a read-only demo account. Create a free account to make changes."
+          );
+        }
         throw new VeloraApiError(
           apiError?.message ?? `Request failed with status ${response.status}`,
           response.status,
@@ -396,6 +483,18 @@ export function createVeloraApiClient(config: VeloraApiClientConfig): VeloraApiC
     async getHealth(signal?: AbortSignal): Promise<HealthCheckData> {
       const raw = await executeRequest("/api/v1/health", { signal, includeAuth: false });
       return unwrap(parseHealthApiResponse(raw), "HEALTH_CHECK_FAILED");
+    },
+    async getDemoStatus(signal?: AbortSignal): Promise<DemoStatusResponse> {
+      const raw = await executeRequest("/api/v1/auth/demo", { signal, includeAuth: false });
+      return unwrap(demoStatusApiResponseSchema.parse(raw), "DEMO_STATUS_FAILED");
+    },
+    async loginDemo(signal?: AbortSignal): Promise<AuthResponse> {
+      const raw = await executeRequest("/api/v1/auth/demo", {
+        method: "POST",
+        signal,
+        includeAuth: false,
+      });
+      return unwrap(authApiResponseSchema.parse(raw), "DEMO_LOGIN_FAILED");
     },
     async register(payload: RegisterPayload, signal?: AbortSignal): Promise<AuthResponse> {
       const raw = await executeRequest("/api/v1/auth/register", {
@@ -851,6 +950,261 @@ export function createVeloraApiClient(config: VeloraApiClientConfig): VeloraApiC
       return unwrap(
         monthlyComparisonApiResponseSchema.parse(raw),
         "MONTHLY_COMPARISON_FETCH_FAILED"
+      );
+    },
+    async getInsightsOverview(
+      yearMonth?: string,
+      signal?: AbortSignal
+    ): Promise<InsightsOverviewResponse> {
+      const qs = yearMonth ? `?yearMonth=${encodeURIComponent(yearMonth)}` : "";
+      const raw = await executeRequest(`/api/v1/insights${qs}`, {
+        method: "GET",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(insightsOverviewApiResponseSchema.parse(raw), "INSIGHTS_FETCH_FAILED");
+    },
+    async getSpendingInsights(
+      yearMonth?: string,
+      signal?: AbortSignal
+    ): Promise<SpendingInsightsResponse> {
+      const qs = yearMonth ? `?yearMonth=${encodeURIComponent(yearMonth)}` : "";
+      const raw = await executeRequest(`/api/v1/insights/spending${qs}`, {
+        method: "GET",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(spendingInsightsApiResponseSchema.parse(raw), "SPENDING_INSIGHTS_FETCH_FAILED");
+    },
+    async getBalanceProjection(
+      yearMonth?: string,
+      signal?: AbortSignal
+    ): Promise<BalanceProjectionResponse> {
+      const qs = yearMonth ? `?yearMonth=${encodeURIComponent(yearMonth)}` : "";
+      const raw = await executeRequest(`/api/v1/insights/projection${qs}`, {
+        method: "GET",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(
+        balanceProjectionApiResponseSchema.parse(raw),
+        "BALANCE_PROJECTION_FETCH_FAILED"
+      );
+    },
+    async getFinancialHealth(
+      yearMonth?: string,
+      signal?: AbortSignal
+    ): Promise<FinancialHealthResponse> {
+      const qs = yearMonth ? `?yearMonth=${encodeURIComponent(yearMonth)}` : "";
+      const raw = await executeRequest(`/api/v1/insights/financial-health${qs}`, {
+        method: "GET",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(financialHealthApiResponseSchema.parse(raw), "FINANCIAL_HEALTH_FETCH_FAILED");
+    },
+    async listNotifications(
+      options?: { status?: NotificationStatus; page?: number; size?: number },
+      signal?: AbortSignal
+    ): Promise<PagedResponse<NotificationItem>> {
+      const params = new URLSearchParams();
+      if (options?.status) {
+        params.set("status", options.status);
+      }
+      if (options?.page !== undefined) {
+        params.set("page", String(options.page));
+      }
+      if (options?.size !== undefined) {
+        params.set("size", String(options.size));
+      }
+      const qs = params.toString();
+      const raw = await executeRequest(`/api/v1/notifications${qs ? `?${qs}` : ""}`, {
+        method: "GET",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(notificationPageApiResponseSchema.parse(raw), "NOTIFICATIONS_FETCH_FAILED");
+    },
+    async getUnreadNotificationCount(signal?: AbortSignal): Promise<UnreadCountResponse> {
+      const raw = await executeRequest("/api/v1/notifications/unread-count", {
+        method: "GET",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(unreadCountApiResponseSchema.parse(raw), "UNREAD_COUNT_FETCH_FAILED");
+    },
+    async markNotificationRead(id: string, signal?: AbortSignal): Promise<NotificationItem> {
+      const raw = await executeRequest(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
+        method: "PATCH",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(notificationApiResponseSchema.parse(raw), "NOTIFICATION_READ_FAILED");
+    },
+    async markAllNotificationsRead(signal?: AbortSignal): Promise<{ updatedCount: number }> {
+      const raw = (await executeRequest("/api/v1/notifications/read-all", {
+        method: "PATCH",
+        signal,
+        includeAuth: true,
+      })) as ApiResponse<{ updatedCount: number }>;
+      return unwrap(raw, "NOTIFICATIONS_READ_ALL_FAILED");
+    },
+    async dismissNotification(id: string, signal?: AbortSignal): Promise<NotificationItem> {
+      const raw = await executeRequest(`/api/v1/notifications/${encodeURIComponent(id)}/dismiss`, {
+        method: "PATCH",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(notificationApiResponseSchema.parse(raw), "NOTIFICATION_DISMISS_FAILED");
+    },
+    async evaluateNotifications(signal?: AbortSignal): Promise<NotificationEvaluationResponse> {
+      const raw = await executeRequest("/api/v1/notifications/evaluate", {
+        method: "POST",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(
+        notificationEvaluationApiResponseSchema.parse(raw),
+        "NOTIFICATION_EVALUATE_FAILED"
+      );
+    },
+    async getAiStatus(signal?: AbortSignal): Promise<AiStatusResponse> {
+      const raw = await executeRequest("/api/v1/ai/status", {
+        method: "GET",
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(aiStatusApiResponseSchema.parse(raw), "AI_STATUS_FAILED");
+    },
+    async createAiConversation(
+      title?: string,
+      signal?: AbortSignal
+    ): Promise<AiConversationSummary> {
+      const raw = await executeRequest("/api/v1/ai/conversations", {
+        method: "POST",
+        body: title ? { title } : {},
+        signal,
+        includeAuth: true,
+      });
+      return unwrap(
+        aiConversationSummaryApiResponseSchema.parse(raw),
+        "AI_CONVERSATION_CREATE_FAILED"
+      );
+    },
+    async listAiConversations(
+      page = 0,
+      size = 20,
+      signal?: AbortSignal
+    ): Promise<PagedResponse<AiConversationSummary>> {
+      const raw = await executeRequest(
+        `/api/v1/ai/conversations?page=${encodeURIComponent(String(page))}&size=${encodeURIComponent(String(size))}`,
+        {
+          method: "GET",
+          signal,
+          includeAuth: true,
+        }
+      );
+      return unwrap(
+        aiConversationPageApiResponseSchema.parse(raw),
+        "AI_CONVERSATIONS_FETCH_FAILED"
+      );
+    },
+    async getAiConversation(
+      conversationId: string,
+      signal?: AbortSignal
+    ): Promise<AiConversationDetail> {
+      const raw = await executeRequest(
+        `/api/v1/ai/conversations/${encodeURIComponent(conversationId)}`,
+        {
+          method: "GET",
+          signal,
+          includeAuth: true,
+        }
+      );
+      return unwrap(
+        aiConversationDetailApiResponseSchema.parse(raw),
+        "AI_CONVERSATION_FETCH_FAILED"
+      );
+    },
+    async deleteAiConversation(
+      conversationId: string,
+      signal?: AbortSignal
+    ): Promise<DeleteResponse> {
+      const raw = await executeRequest(
+        `/api/v1/ai/conversations/${encodeURIComponent(conversationId)}`,
+        {
+          method: "DELETE",
+          signal,
+          includeAuth: true,
+        }
+      );
+      return unwrap(deleteApiResponseSchema.parse(raw), "AI_CONVERSATION_DELETE_FAILED");
+    },
+    async sendAiMessage(
+      conversationId: string,
+      content: string,
+      signal?: AbortSignal
+    ): Promise<SendAiMessageResponse> {
+      const raw = await executeRequest(
+        `/api/v1/ai/conversations/${encodeURIComponent(conversationId)}/messages`,
+        {
+          method: "POST",
+          body: { content },
+          signal,
+          includeAuth: true,
+          timeoutMs: 35000,
+        }
+      );
+      return unwrap(sendAiMessageApiResponseSchema.parse(raw), "AI_MESSAGE_SEND_FAILED");
+    },
+    async checkAffordability(
+      payload: AffordabilityCheckPayload,
+      signal?: AbortSignal
+    ): Promise<AffordabilityResult> {
+      const raw = await executeRequest("/api/v1/ai/affordability-check", {
+        method: "POST",
+        body: payload,
+        signal,
+        includeAuth: true,
+        timeoutMs: 35000,
+      });
+      return unwrap(affordabilityApiResponseSchema.parse(raw), "AFFORDABILITY_CHECK_FAILED");
+    },
+    async getCachedMonthlyReview(
+      yearMonth: string,
+      signal?: AbortSignal
+    ): Promise<AiMonthlyReviewResponse | null> {
+      try {
+        const raw = await executeRequest(
+          `/api/v1/ai/monthly-review?yearMonth=${encodeURIComponent(yearMonth)}`,
+          {
+            method: "GET",
+            signal,
+            includeAuth: true,
+          }
+        );
+        return unwrap(aiMonthlyReviewApiResponseSchema.parse(raw), "MONTHLY_REVIEW_FETCH_FAILED");
+      } catch (err) {
+        if (err instanceof VeloraApiError && err.status === 404) {
+          return null;
+        }
+        throw err;
+      }
+    },
+    async generateMonthlyReview(
+      payload: GenerateMonthlyReviewPayload,
+      signal?: AbortSignal
+    ): Promise<AiMonthlyReviewResponse> {
+      const raw = await executeRequest("/api/v1/ai/monthly-review", {
+        method: "POST",
+        body: payload,
+        signal,
+        includeAuth: true,
+        timeoutMs: 35000,
+      });
+      return unwrap(
+        aiMonthlyReviewApiResponseSchema.parse(raw),
+        "MONTHLY_REVIEW_GENERATE_FAILED"
       );
     },
   };
