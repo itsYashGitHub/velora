@@ -47,11 +47,17 @@ public class RecurringGenerationService {
         int generated = 0;
 
         for (RecurringIncomeSchedule schedule : incomeRepository.findByStatus(RecurringScheduleStatus.ACTIVE)) {
+            if (userService.isDemoUserId(schedule.getUserId())) {
+                continue;
+            }
             LocalDate today = todayForUser(schedule.getUserId());
             generated += processIncomeSchedule(schedule, today);
         }
 
         for (RecurringExpenseSchedule schedule : expenseRepository.findByStatus(RecurringScheduleStatus.ACTIVE)) {
+            if (userService.isDemoUserId(schedule.getUserId())) {
+                continue;
+            }
             LocalDate today = todayForUser(schedule.getUserId());
             generated += processExpenseSchedule(schedule, today);
         }

@@ -14,6 +14,7 @@ import com.velora.budget.dto.MonthlyBudgetProgressResponse;
 import com.velora.budget.service.BudgetService;
 import com.velora.common.config.SecurityConfig;
 import com.velora.common.exception.GlobalExceptionHandler;
+import com.velora.insights.service.BudgetAlertService;
 import com.velora.recurring.controller.RecurringController;
 import com.velora.recurring.service.RecurringGenerationService;
 import com.velora.recurring.service.RecurringScheduleService;
@@ -66,6 +67,9 @@ class Milestone4WebMvcTest {
 
     @MockBean
     private AnalyticsService analyticsService;
+
+    @MockBean
+    private BudgetAlertService budgetAlertService;
 
     @Test
     void milestone4EndpointsRequireAuthentication() throws Exception {

@@ -31,6 +31,9 @@ public class FinancialProfile {
     @Column(name = "opening_balance_date", nullable = false)
     private LocalDate openingBalanceDate;
 
+    @Column(name = "low_balance_threshold", precision = 19, scale = 2)
+    private BigDecimal lowBalanceThreshold;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -86,6 +89,14 @@ public class FinancialProfile {
 
     public void setOpeningBalanceDate(LocalDate openingBalanceDate) {
         this.openingBalanceDate = openingBalanceDate;
+    }
+
+    public BigDecimal getLowBalanceThreshold() {
+        return lowBalanceThreshold;
+    }
+
+    public void setLowBalanceThreshold(BigDecimal lowBalanceThreshold) {
+        this.lowBalanceThreshold = lowBalanceThreshold == null ? null : normalizeMoney(lowBalanceThreshold);
     }
 
     public Instant getCreatedAt() {

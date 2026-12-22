@@ -7,6 +7,7 @@ import com.velora.budget.dto.UpsertMonthlyBudgetRequest;
 import com.velora.budget.service.BudgetService;
 import com.velora.common.api.ApiResponse;
 import com.velora.common.security.AuthenticatedUser;
+import com.velora.insights.service.BudgetAlertService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class BudgetController {
 
     private final BudgetService budgetService;
+    private final BudgetAlertService budgetAlertService;
 
-    public BudgetController(BudgetService budgetService) {
+    public BudgetController(BudgetService budgetService, BudgetAlertService budgetAlertService) {
         this.budgetService = budgetService;
+        this.budgetAlertService = budgetAlertService;
     }
 
     @PutMapping("/monthly")
@@ -47,10 +50,9 @@ public class BudgetController {
             HttpServletRequest request
     ) {
         UUID userId = AuthenticatedUser.requireUserId(jwt);
-        return ResponseEntity.ok(ApiResponse.ok(
-                budgetService.upsertMonthlyBudget(userId, body),
-                request.getRequestURI()
-        ));
+        MonthlyBudgetProgressResponse saved = budgetService.upsertMonthlyBudget(userId, body);
+        budgetAlertService.evaluateForUserSafely(userId);
+        return ResponseEntity.ok(ApiResponse.ok(saved, request.getRequestURI()));
     }
 
     @GetMapping("/monthly")
@@ -89,10 +91,9 @@ public class BudgetController {
             HttpServletRequest request
     ) {
         UUID userId = AuthenticatedUser.requireUserId(jwt);
-        return ResponseEntity.ok(ApiResponse.ok(
-                budgetService.upsertCategoryBudget(userId, body),
-                request.getRequestURI()
-        ));
+        CategoryBudgetProgressResponse saved = budgetService.upsertCategoryBudget(userId, body);
+        budgetAlertService.evaluateForUserSafely(userId);
+        return ResponseEntity.ok(ApiResponse.ok(saved, request.getRequestURI()));
     }
 
     @GetMapping("/categories")

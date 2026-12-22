@@ -2,6 +2,7 @@ package com.velora.transaction.controller;
 
 import com.velora.common.api.ApiResponse;
 import com.velora.common.security.AuthenticatedUser;
+import com.velora.insights.service.BudgetAlertService;
 import com.velora.transaction.dto.BalanceSummaryResponse;
 import com.velora.transaction.dto.CreateFinancialProfileRequest;
 import com.velora.transaction.dto.FinancialProfileResponse;
@@ -31,9 +32,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class FinancialProfileController {
 
     private final FinancialProfileService financialProfileService;
+    private final BudgetAlertService budgetAlertService;
 
-    public FinancialProfileController(FinancialProfileService financialProfileService) {
+    public FinancialProfileController(
+            FinancialProfileService financialProfileService,
+            BudgetAlertService budgetAlertService
+    ) {
         this.financialProfileService = financialProfileService;
+        this.budgetAlertService = budgetAlertService;
     }
 
     @PostMapping
@@ -69,6 +75,7 @@ public class FinancialProfileController {
     ) {
         UUID userId = AuthenticatedUser.requireUserId(jwt);
         FinancialProfileResponse updated = financialProfileService.updateProfile(userId, body);
+        budgetAlertService.evaluateForUserSafely(userId);
         return ResponseEntity.ok(ApiResponse.ok(updated, request.getRequestURI()));
     }
 

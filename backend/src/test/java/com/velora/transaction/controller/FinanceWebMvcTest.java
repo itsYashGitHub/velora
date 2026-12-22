@@ -14,6 +14,7 @@ import com.velora.category.entity.TransactionType;
 import com.velora.category.service.CategoryService;
 import com.velora.common.config.SecurityConfig;
 import com.velora.common.exception.GlobalExceptionHandler;
+import com.velora.insights.service.BudgetAlertService;
 import com.velora.transaction.dto.BalanceSummaryResponse;
 import com.velora.transaction.dto.TransactionResponse;
 import com.velora.transaction.entity.PaymentMethod;
@@ -70,6 +71,9 @@ class FinanceWebMvcTest {
 
     @MockBean
     private TransactionService transactionService;
+
+    @MockBean
+    private BudgetAlertService budgetAlertService;
 
     @Test
     void financialEndpointsRequireAuthentication() throws Exception {

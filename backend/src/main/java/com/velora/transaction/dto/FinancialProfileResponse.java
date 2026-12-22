@@ -13,6 +13,7 @@ public record FinancialProfileResponse(
         UUID id,
         @JsonSerialize(using = ToStringSerializer.class) BigDecimal openingBalance,
         LocalDate openingBalanceDate,
+        @JsonSerialize(using = ToStringSerializer.class) BigDecimal lowBalanceThreshold,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -21,6 +22,9 @@ public record FinancialProfileResponse(
                 profile.getId(),
                 profile.getOpeningBalance().setScale(2, RoundingMode.HALF_UP),
                 profile.getOpeningBalanceDate(),
+                profile.getLowBalanceThreshold() == null
+                        ? null
+                        : profile.getLowBalanceThreshold().setScale(2, RoundingMode.HALF_UP),
                 profile.getCreatedAt(),
                 profile.getUpdatedAt()
         );

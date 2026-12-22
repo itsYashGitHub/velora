@@ -4,6 +4,7 @@ import com.velora.category.entity.TransactionType;
 import com.velora.common.api.ApiResponse;
 import com.velora.common.api.PagedResponse;
 import com.velora.common.security.AuthenticatedUser;
+import com.velora.insights.service.BudgetAlertService;
 import com.velora.transaction.dto.CreateTransactionRequest;
 import com.velora.transaction.dto.TransactionResponse;
 import com.velora.transaction.dto.UpdateTransactionRequest;
@@ -39,9 +40,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class TransactionController {
 
     private final TransactionService transactionService;
+    private final BudgetAlertService budgetAlertService;
 
-    public TransactionController(TransactionService transactionService) {
+    public TransactionController(
+            TransactionService transactionService,
+            BudgetAlertService budgetAlertService
+    ) {
         this.transactionService = transactionService;
+        this.budgetAlertService = budgetAlertService;
     }
 
     @PostMapping
@@ -53,6 +59,7 @@ public class TransactionController {
     ) {
         UUID userId = AuthenticatedUser.requireUserId(jwt);
         TransactionResponse created = transactionService.createTransaction(userId, body);
+        budgetAlertService.evaluateForUserSafely(userId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(created, request.getRequestURI()));
     }
@@ -110,6 +117,7 @@ public class TransactionController {
     ) {
         UUID userId = AuthenticatedUser.requireUserId(jwt);
         TransactionResponse updated = transactionService.updateTransaction(userId, id, body);
+        budgetAlertService.evaluateForUserSafely(userId);
         return ResponseEntity.ok(ApiResponse.ok(updated, request.getRequestURI()));
     }
 
@@ -122,6 +130,7 @@ public class TransactionController {
     ) {
         UUID userId = AuthenticatedUser.requireUserId(jwt);
         transactionService.deleteTransaction(userId, id);
+        budgetAlertService.evaluateForUserSafely(userId);
         return ResponseEntity.ok(ApiResponse.ok(Map.of("deleted", true), request.getRequestURI()));
     }
 }

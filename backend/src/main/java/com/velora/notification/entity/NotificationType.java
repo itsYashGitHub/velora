@@ -1,0 +1,13 @@
+package com.velora.notification.entity;
+
+public enum NotificationType {
+    BUDGET_WARNING,
+    BUDGET_EXCEEDED,
+    PROJECTED_OVERSPENDING,
+    UNUSUAL_SPENDING,
+    LOW_BALANCE,
+    UPCOMING_INCOME,
+    UPCOMING_EMI,
+    UPCOMING_SUBSCRIPTION,
+    FINANCIAL_INSIGHT
+}

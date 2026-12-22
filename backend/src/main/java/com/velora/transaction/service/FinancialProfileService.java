@@ -54,9 +54,10 @@ public class FinancialProfileService {
         }
 
         try {
-            FinancialProfile saved = financialProfileRepository.saveAndFlush(
-                    new FinancialProfile(userId, request.openingBalance(), request.openingBalanceDate())
-            );
+            FinancialProfile profile = new FinancialProfile(
+                    userId, request.openingBalance(), request.openingBalanceDate());
+            profile.setLowBalanceThreshold(request.lowBalanceThreshold());
+            FinancialProfile saved = financialProfileRepository.saveAndFlush(profile);
             return FinancialProfileResponse.from(saved);
         } catch (DataIntegrityViolationException ex) {
             throw new ApiException(
@@ -89,11 +90,14 @@ public class FinancialProfileService {
                         "Financial profile has not been configured yet."
                 ));
 
-        if (request.openingBalance() == null && request.openingBalanceDate() == null) {
+        if (request.openingBalance() == null
+                && request.openingBalanceDate() == null
+                && request.lowBalanceThreshold() == null
+                && !Boolean.TRUE.equals(request.clearLowBalanceThreshold())) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "VALIDATION_ERROR",
-                    "Provide an opening balance or opening balance date to update."
+                    "Provide an opening balance, opening balance date, or low balance threshold to update."
             );
         }
 
@@ -103,8 +107,49 @@ public class FinancialProfileService {
         if (request.openingBalanceDate() != null) {
             profile.setOpeningBalanceDate(request.openingBalanceDate());
         }
+        if (Boolean.TRUE.equals(request.clearLowBalanceThreshold())) {
+            profile.setLowBalanceThreshold(null);
+        } else if (request.lowBalanceThreshold() != null) {
+            profile.setLowBalanceThreshold(request.lowBalanceThreshold());
+        }
 
         return FinancialProfileResponse.from(financialProfileRepository.saveAndFlush(profile));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<FinancialProfile> findProfileEntity(UUID userId) {
+        return financialProfileRepository.findByUserId(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> computeTrackedBalanceAsOf(UUID userId, LocalDate asOfDate) {
+        Optional<FinancialProfile> optionalProfile = financialProfileRepository.findByUserId(userId);
+        if (optionalProfile.isEmpty()) {
+            return Optional.empty();
+        }
+        FinancialProfile profile = optionalProfile.get();
+        if (asOfDate.isBefore(profile.getOpeningBalanceDate())) {
+            return Optional.empty();
+        }
+        BigDecimal openingBalance = profile.getOpeningBalance().setScale(2, RoundingMode.HALF_UP);
+        List<TypeAggregate> aggregates = transactionRepository.aggregateEligibleTotalsByTypeUpTo(
+                userId,
+                profile.getOpeningBalanceDate(),
+                asOfDate
+        );
+        BigDecimal totalIncome = ZERO_MONEY;
+        BigDecimal totalExpenses = ZERO_MONEY;
+        for (TypeAggregate aggregate : aggregates) {
+            BigDecimal amount = aggregate.totalAmount() != null
+                    ? aggregate.totalAmount().setScale(2, RoundingMode.HALF_UP)
+                    : ZERO_MONEY;
+            if (aggregate.type() == TransactionType.INCOME) {
+                totalIncome = totalIncome.add(amount);
+            } else if (aggregate.type() == TransactionType.EXPENSE) {
+                totalExpenses = totalExpenses.add(amount);
+            }
+        }
+        return Optional.of(openingBalance.add(totalIncome).subtract(totalExpenses).setScale(2, RoundingMode.HALF_UP));
     }
 
     @Transactional(readOnly = true)

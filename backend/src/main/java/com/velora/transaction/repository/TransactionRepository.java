@@ -88,4 +88,103 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             @Param("fromDate") LocalDate fromDate,
             @Param("toDate") LocalDate toDate
     );
+
+    @Query("""
+            SELECT new com.velora.transaction.repository.TypeAggregate(
+                t.type,
+                SUM(t.amount),
+                COUNT(t)
+            )
+            FROM Transaction t
+            WHERE t.userId = :userId
+              AND t.transactionDate >= :openingBalanceDate
+              AND t.transactionDate <= :asOfDate
+            GROUP BY t.type
+            """)
+    List<TypeAggregate> aggregateEligibleTotalsByTypeUpTo(
+            @Param("userId") UUID userId,
+            @Param("openingBalanceDate") LocalDate openingBalanceDate,
+            @Param("asOfDate") LocalDate asOfDate
+    );
+
+    @Query("""
+            SELECT new com.velora.transaction.repository.MonthlyCategorySpendAggregate(
+                EXTRACT(YEAR FROM t.transactionDate),
+                EXTRACT(MONTH FROM t.transactionDate),
+                t.categoryId,
+                SUM(t.amount),
+                COUNT(t)
+            )
+            FROM Transaction t
+            WHERE t.userId = :userId
+              AND t.type = :type
+              AND t.transactionDate >= :fromDate
+              AND t.transactionDate <= :toDate
+            GROUP BY EXTRACT(YEAR FROM t.transactionDate), EXTRACT(MONTH FROM t.transactionDate), t.categoryId
+            """)
+    List<MonthlyCategorySpendAggregate> aggregateMonthlyCategoryTotalsInDateRange(
+            @Param("userId") UUID userId,
+            @Param("type") TransactionType type,
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate
+    );
+
+    @Query("""
+            SELECT new com.velora.transaction.repository.DailyCategorySpendAggregate(
+                t.categoryId,
+                t.transactionDate,
+                SUM(t.amount),
+                COUNT(t)
+            )
+            FROM Transaction t
+            WHERE t.userId = :userId
+              AND t.type = :type
+              AND t.transactionDate >= :fromDate
+              AND t.transactionDate <= :toDate
+            GROUP BY t.categoryId, t.transactionDate
+            ORDER BY t.transactionDate DESC, SUM(t.amount) DESC
+            """)
+    List<DailyCategorySpendAggregate> aggregateDailyCategoryTotalsInDateRange(
+            @Param("userId") UUID userId,
+            @Param("type") TransactionType type,
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate
+    );
+
+    @Query("""
+            SELECT new com.velora.transaction.repository.MonthlyTypeAggregate(
+                EXTRACT(YEAR FROM t.transactionDate),
+                EXTRACT(MONTH FROM t.transactionDate),
+                t.type,
+                SUM(t.amount)
+            )
+            FROM Transaction t
+            WHERE t.userId = :userId
+              AND t.type = com.velora.category.entity.TransactionType.EXPENSE
+              AND t.recurringSourceType IS NULL
+              AND t.transactionDate >= :fromDate
+              AND t.transactionDate <= :toDate
+            GROUP BY EXTRACT(YEAR FROM t.transactionDate), EXTRACT(MONTH FROM t.transactionDate), t.type
+            ORDER BY EXTRACT(YEAR FROM t.transactionDate), EXTRACT(MONTH FROM t.transactionDate)
+            """)
+    List<MonthlyTypeAggregate> aggregateNonRecurringMonthlyExpenses(
+            @Param("userId") UUID userId,
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate
+    );
+
+    @Query("""
+            SELECT COUNT(t)
+            FROM Transaction t
+            WHERE t.userId = :userId
+              AND t.type = com.velora.category.entity.TransactionType.EXPENSE
+              AND t.recurringSourceType IS NULL
+              AND t.transactionDate >= :fromDate
+              AND t.transactionDate <= :toDate
+            """)
+    long countNonRecurringExpensesInDateRange(
+            @Param("userId") UUID userId,
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate
+    );
 }
