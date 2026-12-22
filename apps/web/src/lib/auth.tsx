@@ -21,11 +21,16 @@ export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 export interface AuthContextValue {
   status: AuthStatus;
   user: UserProfile | null;
+  isDemo: boolean;
+  unauthRedirect: string;
   sessionNotice: string | null;
+  demoNotice: string | null;
   clearSessionNotice: () => void;
+  dismissDemoNotice: () => void;
   login: (payload: LoginPayload) => Promise<void>;
+  loginDemo: () => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
-  logout: () => Promise<void>;
+  logout: (redirectTo?: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateProfile: (payload: UpdateUserProfilePayload) => Promise<UserProfile>;
 }
@@ -59,19 +64,24 @@ export function AuthProvider({
 }) {
   const [status, setStatus] = useState<AuthStatus>(skipBootstrap ? "unauthenticated" : "loading");
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [unauthRedirect, setUnauthRedirect] = useState("/login");
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [demoNotice, setDemoNotice] = useState<string | null>(null);
 
   const applySession = useCallback((session: AuthResponse) => {
     setAccessToken(session.accessToken);
     setUser(session.user);
+    setUnauthRedirect("/login");
     setStatus("authenticated");
     setSessionNotice(null);
+    setDemoNotice(null);
   }, []);
 
   const clearSession = useCallback((notice?: string) => {
     setAccessToken(null);
     setUser(null);
     setStatus("unauthenticated");
+    setDemoNotice(null);
     if (notice) {
       setSessionNotice(notice);
     }
@@ -84,6 +94,9 @@ export function AuthProvider({
       },
       onExpired: () => {
         clearSession("Your session has expired. Please sign in again.");
+      },
+      onDemoReadOnly: (message) => {
+        setDemoNotice(message);
       },
     });
   }, [applySession, clearSession]);
@@ -118,6 +131,11 @@ export function AuthProvider({
     [applySession]
   );
 
+  const loginDemo = useCallback(async () => {
+    const session = await veloraApiClient.loginDemo();
+    applySession(session);
+  }, [applySession]);
+
   const register = useCallback(
     async (payload: RegisterPayload) => {
       const session = await veloraApiClient.register(payload);
@@ -126,13 +144,14 @@ export function AuthProvider({
     [applySession]
   );
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (redirectTo = "/login") => {
     try {
       await veloraApiClient.logout();
     } catch {
       // Clear local session state even if server is unreachable.
     } finally {
       initialBootstrapPromise = Promise.resolve(null);
+      setUnauthRedirect(redirectTo);
       clearSession();
     }
   }, [clearSession]);
@@ -152,13 +171,22 @@ export function AuthProvider({
     setSessionNotice(null);
   }, []);
 
+  const dismissDemoNotice = useCallback(() => {
+    setDemoNotice(null);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
       user,
+      isDemo: Boolean(user?.isDemo),
+      unauthRedirect,
       sessionNotice,
+      demoNotice,
       clearSessionNotice,
+      dismissDemoNotice,
       login,
+      loginDemo,
       register,
       logout,
       refreshProfile,
@@ -167,9 +195,13 @@ export function AuthProvider({
     [
       status,
       user,
+      unauthRedirect,
       sessionNotice,
+      demoNotice,
       clearSessionNotice,
+      dismissDemoNotice,
       login,
+      loginDemo,
       register,
       logout,
       refreshProfile,

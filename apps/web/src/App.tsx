@@ -4,10 +4,13 @@ import { GuestRoute } from "./components/auth/GuestRoute";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import { AuthProvider } from "./lib/auth";
 import { ThemeProvider } from "./lib/theme";
+import { AiAssistantPage } from "./pages/AiAssistantPage";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { BudgetsPage } from "./pages/BudgetsPage";
 import { CategoriesPage } from "./pages/CategoriesPage";
+import { InsightsPage } from "./pages/InsightsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RecurringPage } from "./pages/RecurringPage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -30,6 +33,9 @@ export function AppRoutes() {
         <Route path="/budgets" element={<BudgetsPage />} />
         <Route path="/recurring" element={<RecurringPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
+        <Route path="/insights" element={<InsightsPage />} />
+        <Route path="/ai" element={<AiAssistantPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/profile" element={<ProfilePage />} />
       </Route>

@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Pencil, Plus } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { VeloraApiError } from "@velora/api-client";
 import type { Transaction } from "@velora/shared-types";
 import {
   formatCurrencyAmount,
@@ -13,6 +14,7 @@ import {
 } from "@velora/shared-utils";
 import { SystemStatusCard } from "../components/SystemStatusCard";
 import { BudgetProgressBar } from "../components/finance/BudgetProgressBar";
+import { ConfirmDeleteModal } from "../components/finance/ConfirmDeleteModal";
 import { FinancialSetupCard } from "../components/finance/FinancialSetupCard";
 import { SpendingDonutChart } from "../components/finance/SpendingDonutChart";
 import { TransactionFormModal } from "../components/finance/TransactionFormModal";
@@ -24,13 +26,41 @@ import { veloraApiClient } from "../lib/api";
 
 export function WelcomePage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const firstName = user?.fullName.split(/\s+/)[0] ?? "there";
   const fallbackCurrency = user?.preferences.preferredCurrency ?? "INR";
   const currentMonth = getCurrentYearMonth();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [deletingTx, setDeletingTx] = useState<Transaction | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => veloraApiClient.deleteTransaction(id),
+    onSuccess: async () => {
+      setDeletingTx(null);
+      setActionError(null);
+      setFeedback("Transaction deleted and tracked balance updated.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+        queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["analytics"] }),
+        queryClient.invalidateQueries({ queryKey: ["budgets"] }),
+        queryClient.invalidateQueries({ queryKey: ["insights"] }),
+        queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+      ]);
+    },
+    onError: (error) => {
+      setDeletingTx(null);
+      setActionError(
+        error instanceof VeloraApiError
+          ? error.message
+          : "Unable to delete this transaction right now."
+      );
+    },
+  });
 
   const balanceQuery = useQuery({
     queryKey: ["balance-summary"],
@@ -67,12 +97,20 @@ export function WelcomePage() {
     enabled: configured,
   });
 
+  const insightsQuery = useQuery({
+    queryKey: ["insights", "overview", currentMonth],
+    queryFn: ({ signal }) => veloraApiClient.getInsightsOverview(currentMonth, signal),
+    enabled: configured,
+    retry: 0,
+  });
+
   const summary = balanceQuery.data;
   const currency = summary?.preferredCurrency ?? fallbackCurrency;
   const recentItems = recentQuery.data?.items ?? [];
   const monthly = monthlyQuery.data;
   const budget = monthly?.budget;
   const upcoming = upcomingQuery.data;
+  const insightsOverview = insightsQuery.data;
 
   const openAddModal = () => {
     setEditingTx(null);
@@ -109,6 +147,7 @@ export function WelcomePage() {
         </section>
 
         {feedback && <AlertBanner variant="success" message={feedback} />}
+        {actionError && <AlertBanner variant="error" message={actionError} />}
 
         {balanceQuery.isLoading ? (
           <div className="space-y-4 border-t border-hairline pt-8">
@@ -276,6 +315,121 @@ export function WelcomePage() {
               </div>
             </section>
 
+            {/* Financial Intelligence Snapshot */}
+            {insightsOverview && (
+              <section className="space-y-5 border-t border-hairline pt-8">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold tracking-[-0.01em] text-ink">
+                      Insights &amp; outlook
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      Deterministic summary from your recorded history
+                    </p>
+                  </div>
+                  <Link
+                    to="/insights"
+                    className="inline-flex shrink-0 items-center gap-1 text-xs text-sage transition-colors hover:text-sage-strong"
+                  >
+                    Full breakdown
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface px-4 py-3">
+                  <div>
+                    <p className="text-xs font-medium text-ink">Velora AI</p>
+                    <p className="text-[11px] text-ink-muted">
+                      Ask about spending, test affordability, or generate a monthly review.
+                    </p>
+                  </div>
+                  <Link
+                    to="/ai"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-hairline-strong bg-canvas px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-subtle"
+                  >
+                    Ask Velora AI
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+
+                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-1 rounded-xl border border-hairline bg-surface p-4">
+                    <p className="text-[11px] font-medium text-ink-muted">
+                      Projected month-end balance
+                    </p>
+                    <p className="text-xl font-medium tabular-nums tracking-[-0.02em] text-ink">
+                      {insightsOverview.projection.status === "AVAILABLE" &&
+                      insightsOverview.projection.projectedMonthEndBalance !== null
+                        ? formatCurrencyAmount(
+                            insightsOverview.projection.projectedMonthEndBalance,
+                            currency
+                          )
+                        : "Needs history"}
+                    </p>
+                    <p className="text-[11px] text-ink-muted">
+                      {insightsOverview.projection.status === "AVAILABLE"
+                        ? `Estimate · ${insightsOverview.projection.daysRemaining}d remaining`
+                        : "Record 1 completed prior month"}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1 rounded-xl border border-hairline bg-surface p-4">
+                    <p className="text-[11px] font-medium text-ink-muted">Savings rate</p>
+                    <p className="text-xl font-medium tabular-nums tracking-[-0.02em] text-ink">
+                      {insightsOverview.financialHealth.savingsRate.available &&
+                      insightsOverview.financialHealth.savingsRate.valueDisplay
+                        ? insightsOverview.financialHealth.savingsRate.valueDisplay
+                        : "—"}
+                    </p>
+                    <p className="text-[11px] text-ink-muted">
+                      {insightsOverview.financialHealth.savingsRate.available
+                        ? "Month-to-date of recorded income"
+                        : "No income recorded yet"}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1 rounded-xl border border-hairline bg-surface p-4 sm:col-span-2 lg:col-span-1">
+                    <p className="text-[11px] font-medium text-ink-muted">Alerts</p>
+                    <p className="text-xl font-medium tabular-nums tracking-[-0.02em] text-ink">
+                      {insightsOverview.unreadNotifications}{" "}
+                      <span className="text-xs font-normal text-ink-muted">unread</span>
+                    </p>
+                    <Link
+                      to="/notifications"
+                      className="inline-flex items-center gap-1 text-[11px] text-sage hover:text-sage-strong"
+                    >
+                      Open notification centre
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </div>
+                </div>
+
+                {insightsOverview.spending.insights.length > 0 && (
+                  <ul className="divide-y divide-hairline border-t border-hairline">
+                    {insightsOverview.spending.insights.slice(0, 2).map((insight) => (
+                      <li key={insight.id} className="py-3">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              insight.severity === "CRITICAL"
+                                ? "bg-danger"
+                                : insight.severity === "WARNING"
+                                  ? "bg-terracotta"
+                                  : "bg-sage"
+                            }`}
+                          />
+                          <p className="text-xs font-medium text-ink">{insight.title}</p>
+                        </div>
+                        <p className="mt-1 pl-3.5 text-xs text-ink-secondary">
+                          {insight.explanation}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
             {/* Spending Breakdown */}
             <section className="space-y-5 border-t border-hairline pt-8">
               <div className="flex items-baseline justify-between gap-2">
@@ -368,7 +522,7 @@ export function WelcomePage() {
                           </p>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-3">
+                        <div className="flex shrink-0 items-center gap-2">
                           <span
                             className={`text-sm font-medium tabular-nums ${
                               isIncome ? "text-positive" : "text-ink"
@@ -377,14 +531,28 @@ export function WelcomePage() {
                             {isIncome ? "+" : "−"}
                             {formatCurrencyAmount(tx.amount, currency)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(tx)}
-                            aria-label={`Edit ${tx.description}`}
-                            className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(tx)}
+                              aria-label={`Edit ${tx.description}`}
+                              className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFeedback(null);
+                                setActionError(null);
+                                setDeletingTx(tx);
+                              }}
+                              aria-label={`Delete ${tx.description}`}
+                              className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </li>
                     );
@@ -406,6 +574,27 @@ export function WelcomePage() {
         onSaved={() =>
           setFeedback(editingTx ? "Transaction updated." : "Transaction recorded.")
         }
+        onRequestDelete={(tx) => {
+          setIsModalOpen(false);
+          setFeedback(null);
+          setActionError(null);
+          setDeletingTx(tx);
+        }}
+      />
+
+      <ConfirmDeleteModal
+        open={Boolean(deletingTx)}
+        title="Delete transaction?"
+        description={
+          deletingTx
+            ? `Permanently remove "${deletingTx.description}" (${formatCurrencyAmount(deletingTx.amount, currency)}) and recalculate your tracked balance?`
+            : ""
+        }
+        isDeleting={deleteMutation.isPending}
+        onCancel={() => setDeletingTx(null)}
+        onConfirm={() => {
+          if (deletingTx) deleteMutation.mutate(deletingTx.id);
+        }}
       />
     </AppShell>
   );

@@ -192,4 +192,152 @@ describe("Milestone 4 Web Flows", () => {
     await user.click(screen.getByRole("button", { name: /^subscriptions$/i }));
     expect(await screen.findByLabelText(/billing frequency/i)).toBeInTheDocument();
   });
+
+  it("hides cancelled recurring schedules from /recurring lists", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(veloraApiClient, "login").mockResolvedValue(mockSession);
+    vi.spyOn(veloraApiClient, "getHealth").mockResolvedValue({
+      service: "velora-backend",
+      status: "UP",
+      database: { status: "UP", engine: "PostgreSQL 16.16" },
+      version: "0.1.0-SNAPSHOT",
+      environment: "dev",
+      timestamp: "2026-12-21T00:00:00Z",
+    });
+    vi.spyOn(veloraApiClient, "getBalanceSummary").mockResolvedValue({
+      configured: true,
+      openingBalance: "20000.00",
+      openingBalanceDate: "2026-12-01",
+      totalIncome: "40000.00",
+      totalExpenses: "14500.00",
+      trackedBalance: "45500.00",
+      eligibleTransactionCount: 4,
+      preferredCurrency: "INR",
+      disclaimer: "Estimated balance.",
+    });
+    vi.spyOn(veloraApiClient, "listTransactions").mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 5,
+      totalElements: 0,
+      totalPages: 0,
+      hasNext: false,
+      hasPrevious: false,
+    });
+    vi.spyOn(veloraApiClient, "getMonthlyAnalyticsSummary").mockResolvedValue({
+      yearMonth: "2026-12",
+      preferredCurrency: "INR",
+      totalIncome: "40000.00",
+      totalExpenses: "14500.00",
+      netSavings: "25500.00",
+      transactionCount: 4,
+      budget: {
+        id: "b-1",
+        yearMonth: "2026-12",
+        configured: false,
+        enabled: false,
+        budgetAmount: "0.00",
+        spentAmount: "14500.00",
+        remainingAmount: "0.00",
+        exceededAmount: "0.00",
+        utilizationPercent: "0.00",
+        status: "UNCONFIGURED",
+        preferredCurrency: "INR",
+      },
+    });
+    vi.spyOn(veloraApiClient, "getCategorySpending").mockResolvedValue({
+      yearMonth: "2026-12",
+      preferredCurrency: "INR",
+      totalExpenses: "0.00",
+      categories: [],
+    });
+    vi.spyOn(veloraApiClient, "getUpcomingRecurring").mockResolvedValue({
+      asOfDate: "2026-12-21",
+      timezone: "Asia/Kolkata",
+      preferredCurrency: "INR",
+      upcomingIncome: [],
+      upcomingExpenses: [],
+      totalUpcomingIncome: "0.00",
+      totalUpcomingExpenses: "0.00",
+      disclaimer: "Expected entries only.",
+    });
+    vi.spyOn(veloraApiClient, "listCategories").mockResolvedValue([
+      {
+        id: "c1",
+        name: "Subscriptions",
+        type: "EXPENSE",
+        isSystem: true,
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      },
+    ]);
+    vi.spyOn(veloraApiClient, "listRecurringIncome").mockResolvedValue([]);
+    vi.spyOn(veloraApiClient, "listRecurringExpenses").mockResolvedValue([
+      {
+        id: "sub-active",
+        kind: "SUBSCRIPTION",
+        name: "Spotify Active",
+        merchantOrLender: "Spotify",
+        amount: "119.00",
+        categoryId: "c1",
+        categoryName: "Subscriptions",
+        frequency: "MONTHLY",
+        expectedDayOfMonth: 5,
+        billingMonth: null,
+        paymentMethod: "UPI",
+        startDate: "2026-12-01",
+        endDate: null,
+        totalInstallments: null,
+        generatedCount: 1,
+        status: "ACTIVE",
+        nextBillingDate: "2027-01-05",
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      },
+      {
+        id: "sub-cancelled",
+        kind: "SUBSCRIPTION",
+        name: "Old Cancelled Sub",
+        merchantOrLender: "OldCo",
+        amount: "499.00",
+        categoryId: "c1",
+        categoryName: "Subscriptions",
+        frequency: "MONTHLY",
+        expectedDayOfMonth: 10,
+        billingMonth: null,
+        paymentMethod: "UPI",
+        startDate: "2026-10-01",
+        endDate: null,
+        totalInstallments: null,
+        generatedCount: 1,
+        status: "CANCELLED",
+        nextBillingDate: null,
+        createdAt: "2026-10-01T00:00:00Z",
+        updatedAt: "2026-12-10T00:00:00Z",
+      },
+    ]);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <AuthProvider skipBootstrap>
+            <MemoryRouter initialEntries={["/login"]}>
+              <AppRoutes />
+            </MemoryRouter>
+          </AuthProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+
+    await user.type(screen.getByLabelText(/email address/i), "aarav@example.com");
+    await user.type(screen.getByLabelText(/^password$/i), "StrongPass123");
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }));
+    await screen.findByRole("heading", { name: /welcome back, aarav/i });
+    await user.click(screen.getAllByRole("link", { name: /^recurring$/i })[0]);
+    await user.click(await screen.findByRole("button", { name: /^subscriptions$/i }));
+
+    expect(await screen.findByText("Spotify Active")).toBeInTheDocument();
+    expect(screen.queryByText("Old Cancelled Sub")).not.toBeInTheDocument();
+  });
 });

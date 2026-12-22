@@ -84,6 +84,8 @@ export function TransactionsPage() {
         queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["analytics"] }),
         queryClient.invalidateQueries({ queryKey: ["budgets"] }),
+        queryClient.invalidateQueries({ queryKey: ["insights"] }),
+        queryClient.invalidateQueries({ queryKey: ["notifications"] }),
       ]);
     },
     onError: (error) => {
@@ -459,6 +461,12 @@ export function TransactionsPage() {
         onSaved={() =>
           setFeedback(editingTx ? "Transaction updated." : "Transaction added.")
         }
+        onRequestDelete={(tx) => {
+          setIsFormOpen(false);
+          setFeedback(null);
+          setActionError(null);
+          setDeletingTx(tx);
+        }}
       />
 
       <ConfirmDeleteModal

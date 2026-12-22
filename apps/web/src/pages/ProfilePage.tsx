@@ -35,6 +35,7 @@ export function ProfilePage() {
 
   const [openingBalance, setOpeningBalance] = useState("");
   const [openingBalanceDate, setOpeningBalanceDate] = useState(getTodayIsoDate());
+  const [lowBalanceThreshold, setLowBalanceThreshold] = useState("");
   const [financeErrors, setFinanceErrors] = useState<Record<string, string>>({});
   const [financeApiError, setFinanceApiError] = useState<string | null>(null);
   const [financeSuccess, setFinanceSuccess] = useState<string | null>(null);
@@ -43,6 +44,13 @@ export function ProfilePage() {
   const balanceQuery = useQuery({
     queryKey: ["balance-summary"],
     queryFn: ({ signal }) => veloraApiClient.getBalanceSummary(signal),
+  });
+
+  const financialProfileQuery = useQuery({
+    queryKey: ["financial-profile"],
+    queryFn: ({ signal }) => veloraApiClient.getFinancialProfile(signal),
+    enabled: Boolean(balanceQuery.data?.configured),
+    retry: 0,
   });
 
   useEffect(() => {
@@ -61,6 +69,12 @@ export function ProfilePage() {
       }
     }
   }, [balanceQuery.data]);
+
+  useEffect(() => {
+    if (financialProfileQuery.data) {
+      setLowBalanceThreshold(financialProfileQuery.data.lowBalanceThreshold ?? "");
+    }
+  }, [financialProfileQuery.data]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -99,9 +113,11 @@ export function ProfilePage() {
     setFinanceApiError(null);
     setFinanceSuccess(null);
 
+    const trimmedThreshold = lowBalanceThreshold.trim();
     const parsed = createFinancialProfileSchema.safeParse({
       openingBalance,
       openingBalanceDate,
+      lowBalanceThreshold: trimmedThreshold.length > 0 ? trimmedThreshold : undefined,
     });
     if (!parsed.success) {
       setFinanceErrors(extractFieldErrors(parsed.error));
@@ -112,8 +128,14 @@ export function ProfilePage() {
     setIsSavingFinance(true);
     try {
       if (balanceQuery.data?.configured) {
-        await veloraApiClient.updateFinancialProfile(parsed.data);
-        setFinanceSuccess("Opening balance updated and recalculated.");
+        await veloraApiClient.updateFinancialProfile({
+          openingBalance: parsed.data.openingBalance,
+          openingBalanceDate: parsed.data.openingBalanceDate,
+          ...(trimmedThreshold.length > 0
+            ? { lowBalanceThreshold: parsed.data.lowBalanceThreshold }
+            : { clearLowBalanceThreshold: true }),
+        });
+        setFinanceSuccess("Opening balance and alert threshold updated.");
       } else {
         await veloraApiClient.createFinancialProfile(parsed.data);
         setFinanceSuccess("Opening balance configured.");
@@ -122,6 +144,8 @@ export function ProfilePage() {
         queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["financial-profile"] }),
         queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+        queryClient.invalidateQueries({ queryKey: ["insights"] }),
+        queryClient.invalidateQueries({ queryKey: ["notifications"] }),
       ]);
     } catch (error) {
       setFinanceApiError(
@@ -275,6 +299,18 @@ export function ProfilePage() {
                 error={financeErrors.openingBalanceDate}
               />
             </div>
+
+            <FormField
+              label={`Low balance alert threshold (${preferredCurrency}, optional)`}
+              name="lowBalanceThreshold"
+              inputMode="decimal"
+              placeholder="Leave blank to disable"
+              value={lowBalanceThreshold}
+              onChange={(e) => setLowBalanceThreshold(e.target.value)}
+              error={financeErrors.lowBalanceThreshold}
+              hint="Triggers an in-app warning if your estimated tracked balance drops below this amount. Not a live bank balance."
+              className="tabular-nums"
+            />
 
             <div className="flex justify-end">
               <Button type="submit" isLoading={isSavingFinance}>

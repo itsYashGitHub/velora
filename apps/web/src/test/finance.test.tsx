@@ -181,6 +181,7 @@ describe("Milestone 3 Web Finance Flows", () => {
       id: "fp-1",
       openingBalance: "20000.00",
       openingBalanceDate: "2026-12-01",
+      lowBalanceThreshold: null,
       createdAt: "2026-12-18T12:00:00Z",
       updatedAt: "2026-12-18T12:00:00Z",
     });
@@ -249,6 +250,21 @@ describe("Milestone 3 Web Finance Flows", () => {
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(deleteSpy).not.toHaveBeenCalled();
 
+    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith(sampleTx.id);
+    });
+  });
+
+  it("allows deleting a transaction directly from the Overview recent list", async () => {
+    const deleteSpy = vi.spyOn(veloraApiClient, "deleteTransaction").mockResolvedValue({
+      deleted: true,
+    });
+    const user = await signInAndLand(configuredSummary, [sampleTx]);
+
+    expect(await screen.findByText("Team dinner")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /delete team dinner/i }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^delete$/i }));
     await waitFor(() => {
       expect(deleteSpy).toHaveBeenCalledWith(sampleTx.id);

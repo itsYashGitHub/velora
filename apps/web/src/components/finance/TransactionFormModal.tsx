@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { VeloraApiError } from "@velora/api-client";
 import type { PaymentMethod, Transaction, TransactionType } from "@velora/shared-types";
 import { PAYMENT_METHODS, getTodayIsoDate } from "@velora/shared-utils";
@@ -17,6 +17,7 @@ interface TransactionFormModalProps {
   initialType?: TransactionType;
   onClose: () => void;
   onSaved?: (saved: Transaction) => void;
+  onRequestDelete?: (transaction: Transaction) => void;
 }
 
 export function TransactionFormModal({
@@ -26,6 +27,7 @@ export function TransactionFormModal({
   initialType = "EXPENSE",
   onClose,
   onSaved,
+  onRequestDelete,
 }: TransactionFormModalProps) {
   const queryClient = useQueryClient();
   const isEditing = Boolean(transaction);
@@ -131,6 +133,8 @@ export function TransactionFormModal({
         queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["analytics"] }),
         queryClient.invalidateQueries({ queryKey: ["budgets"] }),
+        queryClient.invalidateQueries({ queryKey: ["insights"] }),
+        queryClient.invalidateQueries({ queryKey: ["notifications"] }),
       ]);
       onSaved?.(saved);
       onClose();
@@ -335,19 +339,34 @@ export function TransactionFormModal({
             )}
           </div>
 
-          <div className="flex justify-end gap-2.5 border-t border-hairline pt-4">
-            <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button type="submit" isLoading={isSubmitting}>
-              {isSubmitting
-                ? "Saving..."
-                : isEditing
-                  ? "Save changes"
-                  : type === "INCOME"
-                    ? "Add income"
-                    : "Add expense"}
-            </Button>
+          <div className="flex items-center justify-between gap-2.5 border-t border-hairline pt-4">
+            <div>
+              {transaction && onRequestDelete && (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => onRequestDelete(transaction)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              )}
+            </div>
+            <div className="flex gap-2.5">
+              <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
+                Cancel
+              </Button>
+              <Button type="submit" isLoading={isSubmitting}>
+                {isSubmitting
+                  ? "Saving..."
+                  : isEditing
+                    ? "Save changes"
+                    : type === "INCOME"
+                      ? "Add income"
+                      : "Add expense"}
+              </Button>
+            </div>
           </div>
         </form>
       </div>

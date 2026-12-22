@@ -93,6 +93,8 @@ export function RecurringPage() {
       queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["analytics"] }),
       queryClient.invalidateQueries({ queryKey: ["budgets"] }),
+      queryClient.invalidateQueries({ queryKey: ["insights"] }),
+      queryClient.invalidateQueries({ queryKey: ["notifications"] }),
     ]);
   };
 
@@ -291,9 +293,13 @@ export function RecurringPage() {
     setFieldErrors({});
   };
 
-  const emiList = (expenseQuery.data ?? []).filter((e) => e.kind === "EMI");
-  const subList = (expenseQuery.data ?? []).filter((e) => e.kind === "SUBSCRIPTION");
-  const incomeList = incomeQuery.data ?? [];
+  const emiList = (expenseQuery.data ?? []).filter(
+    (e) => e.kind === "EMI" && e.status !== "CANCELLED"
+  );
+  const subList = (expenseQuery.data ?? []).filter(
+    (e) => e.kind === "SUBSCRIPTION" && e.status !== "CANCELLED"
+  );
+  const incomeList = (incomeQuery.data ?? []).filter((item) => item.status !== "CANCELLED");
   const upcoming = upcomingQuery.data;
   const isSaving = saveIncomeMutation.isPending || saveExpenseMutation.isPending;
 
@@ -828,7 +834,7 @@ export function RecurringPage() {
         title="Cancel recurring schedule?"
         description={
           cancelTarget
-            ? `Cancel "${cancelTarget.name}"? Future transactions will stop generating. Existing history remains intact.`
+            ? `Cancel "${cancelTarget.name}"? It will be removed from this screen and future transactions will stop generating. Existing history remains intact.`
             : ""
         }
         confirmLabel="Cancel schedule"
