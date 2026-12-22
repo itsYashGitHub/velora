@@ -2,6 +2,7 @@ package com.velora.auth.controller;
 
 import com.velora.auth.config.RefreshCookieProperties;
 import com.velora.auth.dto.AuthResponse;
+import com.velora.auth.dto.DemoStatusResponse;
 import com.velora.auth.dto.LoginRequest;
 import com.velora.auth.dto.RefreshTokenRequest;
 import com.velora.auth.dto.RegisterRequest;
@@ -19,6 +20,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -68,6 +70,30 @@ public class AuthController {
             HttpServletRequest request
     ) {
         AuthSessionResult result = authService.login(body);
+        boolean isMobile = isMobileClient(clientPlatform);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok();
+        if (!isMobile) {
+            builder.header(
+                    HttpHeaders.SET_COOKIE,
+                    buildRefreshCookie(result.rawRefreshToken(), result.refreshExpiresInSeconds()).toString()
+            );
+        }
+        return builder.body(ApiResponse.ok(result.toResponse(isMobile), request.getRequestURI()));
+    }
+
+    @GetMapping("/demo")
+    @Operation(summary = "Check whether the read-only demo account is enabled")
+    public ResponseEntity<ApiResponse<DemoStatusResponse>> demoStatus(HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(authService.getDemoStatus(), request.getRequestURI()));
+    }
+
+    @PostMapping("/demo")
+    @Operation(summary = "Sign in to the read-only demo showcase account")
+    public ResponseEntity<ApiResponse<AuthResponse>> loginDemo(
+            @RequestHeader(value = CLIENT_PLATFORM_HEADER, required = false) String clientPlatform,
+            HttpServletRequest request
+    ) {
+        AuthSessionResult result = authService.loginDemo();
         boolean isMobile = isMobileClient(clientPlatform);
         ResponseEntity.BodyBuilder builder = ResponseEntity.ok();
         if (!isMobile) {

@@ -3,6 +3,7 @@ package com.velora.common.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.velora.common.api.ApiError;
 import com.velora.common.api.ApiResponse;
+import com.velora.common.security.DemoReadOnlyFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
@@ -21,6 +22,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -30,14 +32,20 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties(CorsProperties.class)
+@EnableConfigurationProperties({CorsProperties.class, DemoProperties.class})
 public class SecurityConfig {
 
     private final CorsProperties corsProperties;
+    private final DemoProperties demoProperties;
     private final ObjectMapper objectMapper;
 
-    public SecurityConfig(CorsProperties corsProperties, ObjectMapper objectMapper) {
+    public SecurityConfig(
+            CorsProperties corsProperties,
+            DemoProperties demoProperties,
+            ObjectMapper objectMapper
+    ) {
         this.corsProperties = corsProperties;
+        this.demoProperties = demoProperties;
         this.objectMapper = objectMapper;
     }
 
@@ -74,11 +82,12 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler)
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/auth/demo").permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/demo",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout"
                         ).permitAll()
@@ -96,6 +105,10 @@ public class SecurityConfig {
                         .bearerTokenResolver(publicPathAwareBearerTokenResolver())
                         .authenticationEntryPoint(entryPoint)
                         .jwt(Customizer.withDefaults())
+                )
+                .addFilterAfter(
+                        new DemoReadOnlyFilter(demoProperties, objectMapper),
+                        BearerTokenAuthenticationFilter.class
                 )
                 .build();
     }

@@ -52,3 +52,20 @@ velora:
       secure: ${VELORA_REFRESH_COOKIE_SECURE:true}
       same-site: ${VELORA_REFRESH_COOKIE_SAME_SITE:Lax}
       path: /api/v1/auth
+  ai:
+    enabled: ${VELORA_AI_ENABLED:true}
+    provider: ${VELORA_AI_PROVIDER:gemini}
+    api-key: ${VELORA_AI_API_KEY:${GEMINI_API_KEY:}}
+    model: ${VELORA_AI_MODEL:gemini-3.5-flash-lite}
+    base-url: ${VELORA_AI_BASE_URL:https://generativelanguage.googleapis.com}
+    connect-timeout-ms: ${VELORA_AI_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${VELORA_AI_READ_TIMEOUT_MS:25000}
+    max-output-tokens: ${VELORA_AI_MAX_OUTPUT_TOKENS:1024}
+    max-history-messages: ${VELORA_AI_MAX_HISTORY_MESSAGES:10}
+    rate-limit-per-minute: ${VELORA_AI_RATE_LIMIT_PER_MINUTE:10}
+    rate-limit-per-day: ${VELORA_AI_RATE_LIMIT_PER_DAY:100}
+  demo:
+    enabled: ${VELORA_DEMO_ENABLED:true}
+    email: ${VELORA_DEMO_EMAIL:demo@velora.app}
+    password: ${VELORA_DEMO_PASSWORD:}
+    full-name: ${VELORA_DEMO_FULL_NAME:Demo Explorer}

@@ -1,5 +1,6 @@
 package com.velora.user.service;
 
+import com.velora.common.config.DemoProperties;
 import com.velora.common.exception.ApiException;
 import com.velora.user.dto.UpdateUserProfileRequest;
 import com.velora.user.dto.UserProfileResponse;
@@ -15,6 +16,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final UserPreferenceRepository userPreferenceRepository;
+    private DemoProperties demoProperties;
 
     public UserService(
             UserRepository userRepository,
@@ -34,6 +37,25 @@ public class UserService {
     ) {
         this.userRepository = userRepository;
         this.userPreferenceRepository = userPreferenceRepository;
+    }
+
+    @Autowired(required = false)
+    public void setDemoProperties(DemoProperties demoProperties) {
+        this.demoProperties = demoProperties;
+    }
+
+    public boolean isDemoUser(User user) {
+        return user != null && demoProperties != null && demoProperties.isDemoEmail(user.getEmail());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isDemoUserId(UUID userId) {
+        if (userId == null || demoProperties == null || !demoProperties.isEnabled()) {
+            return false;
+        }
+        return userRepository.findById(userId)
+                .map(this::isDemoUser)
+                .orElse(false);
     }
 
     @Transactional
@@ -91,6 +113,11 @@ public class UserService {
     public UserProfileResponse getCurrentUserProfile(UUID userId) {
         User user = findActiveUserById(userId);
         return toProfileResponse(user);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<UUID> findActiveUserIds() {
+        return userRepository.findIdsByAccountStatus(AccountStatus.ACTIVE);
     }
 
     @Transactional(readOnly = true)
@@ -160,7 +187,8 @@ public class UserService {
                         preferences.getTimezone()
                 ),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
+                user.getUpdatedAt(),
+                isDemoUser(user)
         );
     }
 

@@ -2,10 +2,12 @@ package com.velora.auth.service;
 
 import com.velora.auth.config.JwtProperties;
 import com.velora.auth.dto.AuthResponse;
+import com.velora.auth.dto.DemoStatusResponse;
 import com.velora.auth.dto.LoginRequest;
 import com.velora.auth.dto.RegisterRequest;
 import com.velora.auth.entity.RefreshToken;
 import com.velora.auth.repository.RefreshTokenRepository;
+import com.velora.common.config.DemoProperties;
 import com.velora.common.exception.ApiException;
 import com.velora.user.dto.UserProfileResponse;
 import com.velora.user.entity.User;
@@ -15,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,7 @@ public class AuthService {
     private final TokenHashService tokenHashService;
     private final JwtProperties jwtProperties;
     private final String timingGuardHash;
+    private DemoProperties demoProperties;
 
     public AuthService(
             UserService userService,
@@ -48,6 +52,42 @@ public class AuthService {
         this.tokenHashService = tokenHashService;
         this.jwtProperties = jwtProperties;
         this.timingGuardHash = passwordEncoder.encode(UUID.randomUUID().toString());
+    }
+
+    @Autowired(required = false)
+    public void setDemoProperties(DemoProperties demoProperties) {
+        this.demoProperties = demoProperties;
+    }
+
+    public DemoStatusResponse getDemoStatus() {
+        if (demoProperties == null || !demoProperties.isEnabled() || demoProperties.getNormalizedEmail().isEmpty()) {
+            return new DemoStatusResponse(false, null, null, false);
+        }
+        return new DemoStatusResponse(
+                true,
+                demoProperties.getNormalizedEmail(),
+                demoProperties.getFullName(),
+                demoProperties.isPasswordLoginEnabled()
+        );
+    }
+
+    @Transactional
+    public AuthSessionResult loginDemo() {
+        if (demoProperties == null || !demoProperties.isEnabled() || demoProperties.getNormalizedEmail().isEmpty()) {
+            throw new ApiException(
+                    HttpStatus.NOT_FOUND,
+                    "DEMO_DISABLED",
+                    "The demo account is not enabled on this server."
+            );
+        }
+        User demoUser = userService.findByNormalizedEmail(demoProperties.getNormalizedEmail())
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "DEMO_UNAVAILABLE",
+                        "The demo account is not ready yet. Please try again in a moment."
+                ));
+        userService.ensureActive(demoUser);
+        return issueSession(demoUser);
     }
 
     public record AuthSessionResult(
