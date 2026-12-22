@@ -1,10 +1,12 @@
 import { VeloraApiError } from "@velora/api-client";
+import type { DemoStatusResponse } from "@velora/shared-types";
 import { VELORA_BRAND } from "@velora/shared-utils";
 import { extractFieldErrors, loginSchema } from "@velora/validation";
 import { Link, router } from "expo-router";
 import { useColorScheme } from "nativewind";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,10 +17,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FormInput } from "@/components/FormInput";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { veloraApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export default function LoginScreen() {
-  const { login, sessionNotice, clearSessionNotice } = useAuth();
+  const { login, loginDemo, sessionNotice, clearSessionNotice } = useAuth();
   const { colorScheme, toggleColorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
 
@@ -27,6 +30,19 @@ export default function LoginScreen() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isStartingDemo, setIsStartingDemo] = useState(false);
+  const [demoStatus, setDemoStatus] = useState<DemoStatusResponse | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    veloraApiClient
+      .getDemoStatus(controller.signal)
+      .then((status) => setDemoStatus(status))
+      .catch(() => {
+        // Silently omit demo section if backend is unavailable or disabled.
+      });
+    return () => controller.abort();
+  }, []);
 
   const handleLogin = async () => {
     setApiError(null);
@@ -54,6 +70,25 @@ export default function LoginScreen() {
     }
   };
 
+  const handleDemoLogin = async () => {
+    setApiError(null);
+    clearSessionNotice();
+    setFieldErrors({});
+    setIsStartingDemo(true);
+    try {
+      await loginDemo();
+      router.replace("/");
+    } catch (error) {
+      setApiError(
+        error instanceof VeloraApiError
+          ? error.message
+          : "Unable to open the demo workspace right now. Please try again."
+      );
+    } finally {
+      setIsStartingDemo(false);
+    }
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-velora-canvas dark:bg-velora-dk-canvas">
       <KeyboardAvoidingView
@@ -68,12 +103,12 @@ export default function LoginScreen() {
           <View className="gap-8">
             <View className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-2.5">
-                <View className="h-8 w-8 items-center justify-center rounded-md bg-velora-sage dark:bg-velora-dk-sage">
-                  <Text className="text-sm font-semibold text-white dark:text-velora-dk-canvas">
-                    V
-                  </Text>
-                </View>
-                <Text className="text-[16px] font-semibold text-velora-ink dark:text-velora-dk-ink">
+                <Image
+                  source={require("../../../assets/images/icon.png")}
+                  className="h-8 w-8 rounded-lg border border-velora-border dark:border-velora-dk-border"
+                  accessibilityLabel="Velora logo"
+                />
+                <Text className="text-[16px] font-medium tracking-tight text-velora-ink dark:text-velora-dk-ink">
                   {VELORA_BRAND.name}
                 </Text>
               </View>
@@ -145,6 +180,35 @@ export default function LoginScreen() {
                 />
               </View>
             </View>
+
+            {demoStatus?.enabled && (
+              <View className="gap-3 rounded-xl border border-velora-border bg-velora-subtle p-4 dark:border-velora-dk-border dark:bg-velora-dk-subtle">
+                <View className="gap-1">
+                  <Text className="text-xs font-medium text-velora-ink dark:text-velora-dk-ink">
+                    Just exploring?
+                  </Text>
+                  <Text className="text-xs leading-4 text-velora-ink-secondary dark:text-velora-dk-ink-secondary">
+                    Open a read-only demo workspace with sample transactions, budgets, insights, and
+                    AI previews.
+                  </Text>
+                  {demoStatus.email && (
+                    <Text className="text-[11px] text-velora-ink-muted dark:text-velora-dk-ink-muted">
+                      Demo account: {demoStatus.email}
+                    </Text>
+                  )}
+                </View>
+                <Pressable
+                  onPress={() => void handleDemoLogin()}
+                  disabled={isStartingDemo || isSubmitting}
+                  accessibilityRole="button"
+                  className="items-center justify-center rounded-lg border border-velora-border-strong bg-velora-surface px-4 py-2.5 dark:border-velora-dk-border-strong dark:bg-velora-dk-surface"
+                >
+                  <Text className="text-xs font-medium text-velora-ink dark:text-velora-dk-ink">
+                    {isStartingDemo ? "Opening demo..." : "Try live demo"}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
           </View>
 
           <View className="flex-row items-center justify-center gap-1.5 pt-8">

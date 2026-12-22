@@ -14,6 +14,7 @@ function resolveDefaultApiBaseUrl(): string {
 let inMemoryAccessToken: string | null = null;
 let sessionRefreshedHandler: ((session: AuthResponse) => void) | null = null;
 let sessionExpiredHandler: (() => void) | null = null;
+let demoReadOnlyHandler: ((message: string) => void) | null = null;
 
 export function setAccessToken(token: string | null): void {
   inMemoryAccessToken = token;
@@ -22,15 +23,20 @@ export function setAccessToken(token: string | null): void {
 export function registerMobileAuthCallbacks(callbacks: {
   onRefreshed: (session: AuthResponse) => void;
   onExpired: () => void;
+  onDemoReadOnly?: (message: string) => void;
 }): () => void {
   sessionRefreshedHandler = callbacks.onRefreshed;
   sessionExpiredHandler = callbacks.onExpired;
+  demoReadOnlyHandler = callbacks.onDemoReadOnly ?? null;
   return () => {
     if (sessionRefreshedHandler === callbacks.onRefreshed) {
       sessionRefreshedHandler = null;
     }
     if (sessionExpiredHandler === callbacks.onExpired) {
       sessionExpiredHandler = null;
+    }
+    if (callbacks.onDemoReadOnly && demoReadOnlyHandler === callbacks.onDemoReadOnly) {
+      demoReadOnlyHandler = null;
     }
   };
 }
@@ -52,5 +58,8 @@ export const veloraApiClient: VeloraApiClient = createVeloraApiClient({
     inMemoryAccessToken = null;
     await clearRefreshToken();
     sessionExpiredHandler?.();
+  },
+  onDemoReadOnly: (message) => {
+    demoReadOnlyHandler?.(message);
   },
 });

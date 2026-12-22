@@ -88,6 +88,8 @@ export default function RecurringScreen() {
       queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["analytics"] }),
       queryClient.invalidateQueries({ queryKey: ["budgets"] }),
+      queryClient.invalidateQueries({ queryKey: ["insights"] }),
+      queryClient.invalidateQueries({ queryKey: ["notifications"] }),
     ]);
   };
 
@@ -200,7 +202,10 @@ export default function RecurringScreen() {
   });
 
   const confirmCancel = (tab: Tab, id: string, title: string) => {
-    Alert.alert("Cancel schedule?", `Cancel "${title}"? Past transactions remain intact.`, [
+    Alert.alert(
+      "Cancel schedule?",
+      `Cancel "${title}"? It will be removed from this screen and past transactions remain intact.`,
+      [
       { text: "Keep", style: "cancel" },
       {
         text: "Cancel schedule",
@@ -210,9 +215,13 @@ export default function RecurringScreen() {
     ]);
   };
 
-  const incomeList = incomeQuery.data ?? [];
-  const emiList = (expenseQuery.data ?? []).filter((e) => e.kind === "EMI");
-  const subList = (expenseQuery.data ?? []).filter((e) => e.kind === "SUBSCRIPTION");
+  const incomeList = (incomeQuery.data ?? []).filter((item) => item.status !== "CANCELLED");
+  const emiList = (expenseQuery.data ?? []).filter(
+    (e) => e.kind === "EMI" && e.status !== "CANCELLED"
+  );
+  const subList = (expenseQuery.data ?? []).filter(
+    (e) => e.kind === "SUBSCRIPTION" && e.status !== "CANCELLED"
+  );
   const upcoming = upcomingQuery.data;
 
   return (

@@ -65,6 +65,13 @@ export default function AuthenticatedHomeScreen() {
     enabled: configured,
   });
 
+  const insightsQuery = useQuery({
+    queryKey: ["insights", "overview", currentMonth],
+    queryFn: ({ signal }) => veloraApiClient.getInsightsOverview(currentMonth, signal),
+    enabled: configured,
+    retry: 0,
+  });
+
   const healthQuery = useQuery({
     queryKey: ["system-health"],
     queryFn: ({ signal }) => veloraApiClient.getHealth(signal),
@@ -79,6 +86,8 @@ export default function AuthenticatedHomeScreen() {
   const monthly = monthlyQuery.data;
   const budget = monthly?.budget;
   const upcoming = upcomingQuery.data;
+  const insightsOverview = insightsQuery.data;
+  const unreadCount = insightsOverview?.unreadNotifications ?? 0;
 
   const handleSetupSubmit = async () => {
     if (isSavingSetup) return;
@@ -293,6 +302,9 @@ export default function AuthenticatedHomeScreen() {
                 {(
                   [
                     { label: "Ledger", href: "/transactions" },
+                    { label: "Velora AI", href: "/ai" },
+                    { label: "Insights", href: "/insights" },
+                    { label: unreadCount > 0 ? `Alerts (${unreadCount})` : "Alerts", href: "/notifications" },
                     { label: "Budgets", href: "/budgets" },
                     { label: "Recurring", href: "/recurring" },
                     { label: "Analytics", href: "/analytics" },
@@ -312,6 +324,64 @@ export default function AuthenticatedHomeScreen() {
                 ))}
               </ScrollView>
             </View>
+
+            {/* Insights & Outlook Snapshot */}
+            {insightsOverview && (
+              <Pressable
+                onPress={() => router.push("/insights")}
+                className="gap-2.5 rounded-xl border border-velora-border bg-velora-surface p-4 dark:border-velora-dk-border dark:bg-velora-dk-surface"
+              >
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-xs font-medium text-velora-ink dark:text-velora-dk-ink">
+                    Outlook &amp; insights
+                  </Text>
+                  <Text className="text-xs text-velora-sage dark:text-velora-dk-sage">
+                    Details ›
+                  </Text>
+                </View>
+                <View className="flex-row gap-4 pt-0.5">
+                  <View className="flex-1">
+                    <Text className="text-[10px] text-velora-ink-muted dark:text-velora-dk-ink-muted">
+                      Est. month-end
+                    </Text>
+                    <Text
+                      style={{ fontVariant: ["tabular-nums"] }}
+                      className="mt-0.5 text-sm font-semibold text-velora-ink dark:text-velora-dk-ink"
+                    >
+                      {insightsOverview.projection.status === "AVAILABLE" &&
+                      insightsOverview.projection.projectedMonthEndBalance !== null
+                        ? formatCurrencyAmount(
+                            insightsOverview.projection.projectedMonthEndBalance,
+                            currency
+                          )
+                        : "Needs history"}
+                    </Text>
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-[10px] text-velora-ink-muted dark:text-velora-dk-ink-muted">
+                      Savings rate
+                    </Text>
+                    <Text
+                      style={{ fontVariant: ["tabular-nums"] }}
+                      className="mt-0.5 text-sm font-semibold text-velora-ink dark:text-velora-dk-ink"
+                    >
+                      {insightsOverview.financialHealth.savingsRate.available &&
+                      insightsOverview.financialHealth.savingsRate.valueDisplay
+                        ? insightsOverview.financialHealth.savingsRate.valueDisplay
+                        : "—"}
+                    </Text>
+                  </View>
+                </View>
+                {insightsOverview.spending.insights[0] && (
+                  <Text
+                    numberOfLines={2}
+                    className="border-t border-velora-border pt-2 text-[11px] leading-4 text-velora-ink-secondary dark:border-velora-dk-border dark:text-velora-dk-ink-secondary"
+                  >
+                    {insightsOverview.spending.insights[0].explanation}
+                  </Text>
+                )}
+              </Pressable>
+            )}
 
             {/* Budget Progress */}
             {budget?.configured && budget.enabled && (

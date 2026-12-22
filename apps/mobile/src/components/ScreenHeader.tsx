@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 
 interface ScreenHeaderProps {
   title: string;
+  subtitle?: string;
   rightLabel?: string;
   onRightPress?: () => void;
   backLabel?: string;
@@ -10,6 +11,7 @@ interface ScreenHeaderProps {
 
 export function ScreenHeader({
   title,
+  subtitle,
   rightLabel,
   onRightPress,
   backLabel = "Back",
@@ -26,9 +28,19 @@ export function ScreenHeader({
         </Text>
       </Pressable>
 
-      <Text className="text-[15px] font-semibold text-velora-ink dark:text-velora-dk-ink">
-        {title}
-      </Text>
+      <View className="flex-1 items-center px-2">
+        <Text className="text-[15px] font-semibold text-velora-ink dark:text-velora-dk-ink">
+          {title}
+        </Text>
+        {subtitle && (
+          <Text
+            numberOfLines={1}
+            className="mt-0.5 text-[11px] text-velora-ink-muted dark:text-velora-dk-ink-muted"
+          >
+            {subtitle}
+          </Text>
+        )}
+      </View>
 
       {rightLabel && onRightPress ? (
         <Pressable

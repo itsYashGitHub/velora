@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Alert } from "react-native";
 import type {
   AuthResponse,
   LoginPayload,
@@ -22,11 +23,14 @@ export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 interface AuthContextValue {
   status: AuthStatus;
   user: UserProfile | null;
+  isDemo: boolean;
+  unauthRedirect: "/login" | "/register";
   sessionNotice: string | null;
   clearSessionNotice: () => void;
   login: (payload: LoginPayload) => Promise<void>;
+  loginDemo: () => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
-  logout: () => Promise<void>;
+  logout: (redirectTo?: "/login" | "/register") => Promise<void>;
   updateProfile: (payload: UpdateUserProfilePayload) => Promise<UserProfile>;
 }
 
@@ -55,6 +59,7 @@ function restoreSession(): Promise<AuthResponse | null> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [unauthRedirect, setUnauthRedirect] = useState<"/login" | "/register">("/login");
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   const applySession = useCallback(async (session: AuthResponse) => {
@@ -63,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await saveRefreshToken(session.refreshToken);
     }
     setUser(session.user);
+    setUnauthRedirect("/login");
     setStatus("authenticated");
     setSessionNotice(null);
   }, []);
@@ -77,6 +83,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const logout = useCallback(async (redirectTo: "/login" | "/register" = "/login") => {
+    try {
+      const storedRefreshToken = await readRefreshToken();
+      await veloraApiClient.logout(
+        storedRefreshToken ? { refreshToken: storedRefreshToken } : undefined
+      );
+    } catch {
+      // Clear local credentials even if backend is unreachable.
+    } finally {
+      bootstrapPromise = Promise.resolve(null);
+      setUnauthRedirect(redirectTo);
+      await clearSession();
+    }
+  }, [clearSession]);
+
   useEffect(() => {
     return registerMobileAuthCallbacks({
       onRefreshed: (session) => {
@@ -85,8 +106,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       onExpired: () => {
         void clearSession("Your session expired. Please sign in again.");
       },
+      onDemoReadOnly: (message) => {
+        Alert.alert("Demo account is read-only", message, [
+          { text: "Keep exploring", style: "cancel" },
+          {
+            text: "Create account",
+            onPress: () => {
+              void logout("/register");
+            },
+          },
+        ]);
+      },
     });
-  }, [applySession, clearSession]);
+  }, [applySession, clearSession, logout]);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,6 +145,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession]
   );
 
+  const loginDemo = useCallback(async () => {
+    const session = await veloraApiClient.loginDemo();
+    await applySession(session);
+  }, [applySession]);
+
   const register = useCallback(
     async (payload: RegisterPayload) => {
       const session = await veloraApiClient.register(payload);
@@ -120,20 +157,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [applySession]
   );
-
-  const logout = useCallback(async () => {
-    try {
-      const storedRefreshToken = await readRefreshToken();
-      await veloraApiClient.logout(
-        storedRefreshToken ? { refreshToken: storedRefreshToken } : undefined
-      );
-    } catch {
-      // Clear local credentials even if backend is unreachable.
-    } finally {
-      bootstrapPromise = Promise.resolve(null);
-      await clearSession();
-    }
-  }, [clearSession]);
 
   const updateProfile = useCallback(async (payload: UpdateUserProfilePayload) => {
     const updated = await veloraApiClient.updateCurrentUser(payload);
@@ -149,14 +172,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       status,
       user,
+      isDemo: Boolean(user?.isDemo),
+      unauthRedirect,
       sessionNotice,
       clearSessionNotice,
       login,
+      loginDemo,
       register,
       logout,
       updateProfile,
     }),
-    [status, user, sessionNotice, clearSessionNotice, login, register, logout, updateProfile]
+    [status, user, unauthRedirect, sessionNotice, clearSessionNotice, login, loginDemo, register, logout, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

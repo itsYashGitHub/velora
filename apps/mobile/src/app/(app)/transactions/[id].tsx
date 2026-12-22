@@ -93,6 +93,8 @@ export default function TransactionDetailScreen() {
         queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["analytics"] }),
         queryClient.invalidateQueries({ queryKey: ["budgets"] }),
+        queryClient.invalidateQueries({ queryKey: ["insights"] }),
+        queryClient.invalidateQueries({ queryKey: ["notifications"] }),
       ]);
       router.back();
     },
@@ -137,6 +139,8 @@ export default function TransactionDetailScreen() {
         queryClient.invalidateQueries({ queryKey: ["balance-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["analytics"] }),
         queryClient.invalidateQueries({ queryKey: ["budgets"] }),
+        queryClient.invalidateQueries({ queryKey: ["insights"] }),
+        queryClient.invalidateQueries({ queryKey: ["notifications"] }),
       ]);
       setIsEditing(false);
     } catch (error) {
