@@ -2,7 +2,7 @@
 
 Velora is a cross-platform personal finance management platform spanning Web, Android, and iOS clients backed by a Java 21 + Spring Boot 3.3 modular monolith and PostgreSQL.
 
-> **Current Status:** Milestone 4 (Budget Management, Recurring Transactions & Spending Analytics) — Flyway `V4` schema, idempotent recurring income/EMI/subscription generation with duplicate prevention, monthly & category-wise budgets preserving historical records, server-aggregated spending analytics & charts across web and mobile, and automated tests.
+> **Current Status:** Milestone 6 (Velora AI — Personal Financial Assistant) — Flyway `V6` schema, server-side Gemini integration behind a provider abstraction (`gemini-3.5-flash-lite` configurable), minimized financial context builder, deterministic purchase affordability analyzer, cached monthly AI reviews, persisted conversation history, per-user rate limiting, and web/mobile UI.
 
 ## Monorepo Structure
 
@@ -82,6 +82,8 @@ Flyway migrations run automatically on backend startup from `backend/src/main/re
 - `V2__create_users_and_auth_schema.sql` — creates `users`, `user_preferences`, and `refresh_tokens` with UUID keys, normalized lowercase unique email constraints, foreign keys (`ON DELETE CASCADE`), and token lookup indexes.
 - `V3__create_financial_core_schema.sql` — creates `financial_profiles` (`opening_balance NUMERIC(19,2)`, `opening_balance_date`), `categories` (shared defaults with `user_id IS NULL` + user custom categories), and `transactions` (`INCOME`/`EXPENSE`, `amount NUMERIC(19,2) > 0`, `payment_method`, `category_id` FK `ON DELETE RESTRICT`), and seeds 6 default income and 13 default expense categories.
 - `V4__create_recurring_budgets_schema.sql` — creates `recurring_income_schedules`, `recurring_expense_schedules` (`EMI` & `SUBSCRIPTION`, `MONTHLY` & `YEARLY`), `recurring_occurrences` (unique `(source_type, schedule_id, occurrence_date)` for idempotency), `monthly_budgets`, and `category_budgets`, and adds recurring provenance columns to `transactions`.
+- `V5__create_notifications_and_threshold.sql` — adds optional `financial_profiles.low_balance_threshold` and creates `notifications` with `UNIQUE (user_id, dedup_key)` for duplicate-proof in-app alerts and reminders.
+- `V6__create_ai_tables.sql` — creates `ai_conversations`, `ai_messages` (`metadata_json` JSONB for structured affordability snapshots), and `ai_monthly_reviews` (SHA-256 `data_fingerprint` cached monthly reviews).
 
 > If you change `POSTGRES_PASSWORD` in `.env` after an earlier run, recreate the volume (`docker compose down -v` then `docker compose up -d postgres`) or update the password in PostgreSQL via `ALTER USER`.
 
@@ -160,6 +162,57 @@ Velora uses a **transaction-centric MVP model** rather than separate bank/wallet
 | `GET` | `/api/v1/analytics/monthly-summary` | Bearer JWT | Monthly income, expenses, net savings, and budget progress |
 | `GET` | `/api/v1/analytics/category-spending` | Bearer JWT | Expense distribution by category sorted descending |
 | `GET` | `/api/v1/analytics/monthly-comparison` | Bearer JWT | Historical monthly income vs expenses comparison |
+
+### Financial Intelligence & Notification Centre (Milestone 5)
+
+All calculations run server-side in Java `BigDecimal` without external AI/LLM APIs, strictly scoped to the authenticated user.
+
+- **Month-over-month alignment**: Current month uses month-to-date (`days 1..today` vs `days 1..min(today, prev.length)`); completed months use full-month comparisons. Zero previous amounts or zero income return `null` percentages safely.
+- **Unusual spending baseline**: Requires `>= 2` prior active months and `>= 3` historical entries in that category, flagging daily category spend `>= 2.5×` historical entry average with delta `>= 500.00`.
+- **Projected month-end balance**: `Current Tracked Balance + Expected Remaining Income - Expected Remaining Recurring Expenses - Estimated Remaining Variable Expenses`. Excludes occurrences already present in `recurring_occurrences` and estimates daily variable spending solely from non-recurring expenses (`recurring_source_type IS NULL`). Reports `INSUFFICIENT_HISTORY` gracefully when prior history is missing.
+- **Deduplicated in-app notifications**: Enforced by PostgreSQL `UNIQUE (user_id, dedup_key)` (`budget:monthly:{ym}:80|100|projected_over`, `budget:cat:{id}:{ym}:80|100`, `unusual:{catId}:{date}`, `low_balance:{ym}:{threshold}`, `upcoming:{type}:{scheduleId}:{date}`).
+- **Scheduled jobs**: `InsightsEvaluationScheduler` runs on startup and hourly (`0 15 * * * *`, configurable via `velora.insights.cron` / `velora.insights.scheduler-enabled`). Transaction, budget, and financial-profile mutations also trigger best-effort evaluation synchronously.
+
+| Method | Endpoint | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/insights` | Bearer JWT | Combined spending insights, projection, financial health, and unread count |
+| `GET` | `/api/v1/insights/spending` | Bearer JWT | MTD/full-month comparisons, category trends, recurring summary, unusual spending |
+| `GET` | `/api/v1/insights/projection` | Bearer JWT | Transparent projected month-end balance breakdown & assumptions |
+| `GET` | `/api/v1/insights/financial-health` | Bearer JWT | Six explainable financial health indicators (no arbitrary score) |
+| `GET` | `/api/v1/notifications` | Bearer JWT | Paginated in-app notifications (`?status=UNREAD\|READ\|DISMISSED`) |
+| `GET` | `/api/v1/notifications/unread-count` | Bearer JWT | Current unread notification badge count |
+| `PATCH` | `/api/v1/notifications/{id}/read` | Bearer JWT | Mark a single notification as read |
+| `PATCH` | `/api/v1/notifications/read-all` | Bearer JWT | Mark all unread notifications as read |
+| `PATCH` | `/api/v1/notifications/{id}/dismiss` | Bearer JWT | Dismiss a notification |
+| `POST` | `/api/v1/notifications/evaluate` | Bearer JWT | Evaluate alerts and upcoming reminders on demand |
+
+### Velora AI Assistant (Milestone 6)
+
+Velora AI calls **Google Gemini** (`gemini-3.5-flash-lite` default) server-side via JDK 21 `HttpClient` behind the `AiProvider` interface. No API keys ever reach the web or mobile clients.
+
+- **Environment variables (server-side only):**
+  - `VELORA_AI_ENABLED` (`true` default — set `false` to disable AI without affecting any core finance feature)
+  - `VELORA_AI_PROVIDER` (`gemini`)
+  - `VELORA_AI_API_KEY` (get a key from Google AI Studio: https://aistudio.google.com/apikey — note production/higher-volume usage requires a billed plan)
+  - `VELORA_AI_MODEL` (`gemini-3.5-flash-lite` default; swap here to change models)
+  - `VELORA_AI_BASE_URL` (`https://generativelanguage.googleapis.com`)
+  - `VELORA_AI_CONNECT_TIMEOUT_MS` (`5000`), `VELORA_AI_READ_TIMEOUT_MS` (`25000`)
+  - `VELORA_AI_MAX_OUTPUT_TOKENS` (`1024`), `VELORA_AI_MAX_HISTORY_MESSAGES` (`10`)
+  - `VELORA_AI_RATE_LIMIT_PER_MINUTE` (`10`), `VELORA_AI_RATE_LIMIT_PER_DAY` (`100`)
+- **Deterministic affordability rules:** `NOT_RECOMMENDED` (balance or projected month-end `< 0`), `INSUFFICIENT_DATA` (no opening balance or baseline projection history), `CAUTION` (relies on unreceived expected salary, exceeds remaining monthly budget, or narrow safety cushion `< max(10% current balance, 25% purchase)`), `COMFORTABLE` (positive buffer and fits remaining budget).
+- **Privacy & safety:** Sends minimized aggregated metrics only (never passwords, tokens, emails, or full transaction histories). Uses `<financial_context>` / `<user_message>` delimiters and plain-text rendering. Cached monthly reviews invalidate automatically via SHA-256 `data_fingerprint` whenever underlying data changes.
+
+| Method | Endpoint | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/ai/status` | Bearer JWT | Check whether AI is enabled/configured, privacy disclosure, and suggestions |
+| `POST` | `/api/v1/ai/conversations` | Bearer JWT | Create a new conversation |
+| `GET` | `/api/v1/ai/conversations` | Bearer JWT | List paginated conversations owned by the authenticated user |
+| `GET` | `/api/v1/ai/conversations/{conversationId}` | Bearer JWT | Retrieve conversation history and messages |
+| `DELETE` | `/api/v1/ai/conversations/{conversationId}` | Bearer JWT | Delete a conversation owned by the authenticated user |
+| `POST` | `/api/v1/ai/conversations/{conversationId}/messages` | Bearer JWT | Send message with fresh financial context (rate-limited) |
+| `POST` | `/api/v1/ai/affordability-check` | Bearer JWT | Deterministic affordability analysis + optional AI explanation |
+| `GET` | `/api/v1/ai/monthly-review?yearMonth=YYYY-MM` | Bearer JWT | Retrieve valid cached review (never invokes LLM) |
+| `POST` | `/api/v1/ai/monthly-review` | Bearer JWT | Generate or refresh cached monthly AI financial review |
 
 ## 5. Run Web Application
 

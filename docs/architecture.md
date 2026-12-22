@@ -28,9 +28,10 @@ All backend code lives inside a single deployable Spring Boot service under stri
 | `com.velora.recurring` | Recurring income, EMIs, subscriptions, date calculator, idempotent occurrence ledger, startup catch-up + hourly scheduler | Implemented (M4) |
 | `com.velora.budget` | Independent per-month overall budgets and category-wise expense limits with utilization status | Implemented (M4) |
 | `com.velora.analytics` | Server-aggregated monthly summaries, category expense distribution, and historical monthly comparisons | Implemented (M4) |
-| `com.velora.importdata` | CSV bank statement parsing, column mapping, deduplication | Planned (M5) |
-| `com.velora.notification` | Overspending alerts, budget warnings, delivery preferences | Planned (M5) |
-| `com.velora.ai` | AI-assisted insights, anomaly summaries, financial Q&A | Planned (M6) |
+| `com.velora.insights` | Deterministic spending insights, month-over-month MTD comparisons, unusual spending detection, month-end balance projection, proactive budget/low-balance alerts, and financial health indicators | Implemented (M5) |
+| `com.velora.notification` | Persistent in-app notifications with strict per-user deduplication, read/read-all/dismiss lifecycle, and upcoming expected recurring reminders | Implemented (M5) |
+| `com.velora.importdata` | CSV bank statement parsing, column mapping, deduplication | Planned (future milestone) |
+| `com.velora.ai` | Velora AI assistant: provider abstraction (`GeminiAiProvider` via JDK 21 `HttpClient`), minimized financial context builder, deterministic affordability engine, cached monthly reviews, conversation history, and per-user rate limiting | Implemented (M6) |
 
 ### Internal Layering per Module
 
@@ -64,6 +65,29 @@ Every domain module follows clean internal layering:
   - `recurring_income_schedules`, `recurring_expense_schedules` (`EMI` & `SUBSCRIPTION`, `MONTHLY` & `YEARLY` frequency, optional `total_installments` for EMIs, `ACTIVE`/`PAUSED`/`CANCELLED`).
   - `recurring_occurrences`: unique `(source_type, schedule_id, occurrence_date)` enforcing idempotent generation at the DB level. Linked `transactions` store nullable `recurring_source_type`, `recurring_source_id`, and `recurring_occurrence_id` (`ON DELETE SET NULL`), so deleting a generated transaction never causes silent regeneration.
   - `monthly_budgets` and `category_budgets`: stored per `(user_id, year_month)` (and `category_id`) so editing one month never rewrites historical budgets.
+- `V5__create_notifications_and_threshold.sql`:
+  - `financial_profiles.low_balance_threshold`: nullable `NUMERIC(19,2) >= 0` optional per-user low-balance alert threshold (no universal default threshold is invented).
+  - `notifications`: UUID primary key, FK `user_id -> users(id)` (`ON DELETE CASCADE`), `type`, `title`, `description`, `severity` (`INFO`/`WARNING`/`CRITICAL`), `status` (`UNREAD`/`READ`/`DISMISSED`), optional `related_entity_type` / `related_entity_id`, `dedup_key` with `UNIQUE (user_id, dedup_key)`, timestamps (`created_at`, `read_at`, `dismissed_at`), and user-scoped listing indexes.
+- `V6__create_ai_tables.sql`:
+  - `ai_conversations`: UUID primary key, FK `user_id -> users(id)` (`ON DELETE CASCADE`), `title`, `created_at`, `updated_at`, indexed on `(user_id, updated_at DESC)`.
+  - `ai_messages`: UUID primary key, FK `conversation_id -> ai_conversations(id)` (`ON DELETE CASCADE`), `role` (`USER`/`ASSISTANT`), `content` (`VARCHAR(6000)`), optional `metadata_json` (`JSONB` for structured affordability results — never raw prompts or API keys), `created_at`.
+  - `ai_monthly_reviews`: UUID primary key, FK `user_id -> users(id)` (`ON DELETE CASCADE`), `year_month` `CHAR(7)` (`UNIQUE (user_id, year_month)`), SHA-256 `data_fingerprint` (auto-invalidates cache when monthly data changes), `summary_json` (`JSONB`), `narrative` (`TEXT`), `provider_used`, `generated_at`.
+
+### Velora AI Architecture & Safety Boundaries (Milestone 6)
+
+- **Provider abstraction**: `AiProvider` interface isolated from core domain logic; initial implementation `GeminiAiProvider` calls Google Gemini REST API (`gemini-3.5-flash-lite` default) using JDK 21's built-in `HttpClient` with server-side `x-goog-api-key` header (zero new Maven dependencies, keys never exposed to clients or logged).
+- **Deterministic source of truth**: Balances, expenses, budgets, savings rates, projections, and purchase affordability classifications (`COMFORTABLE` / `CAUTION` / `NOT_RECOMMENDED` / `INSUFFICIENT_DATA`) are computed exclusively in Java `BigDecimal`. The LLM only explains backend-computed numbers.
+- **Minimized context & prompt-injection defense**: `FinancialContextService` pulls aggregated summaries relevant to the user's question (never passwords, JWTs, emails, or full transaction histories), wrapped inside `<financial_context>` / `<user_message>` delimiters with strict system rules forbidding product/loan/investment advice, SQL/code execution, or system-prompt disclosure. All AI text renders as plain escaped text (no HTML).
+- **Graceful offline mode & cost controls**: Controlled via `VELORA_AI_ENABLED`, per-user sliding-window `AiRateLimiter` (`10/min`, `100/day` defaults), `maxOutputTokens` (`1024`), bounded history (`10` recent messages), timeouts (`5s` connect / `25s` read), and SHA-256 cached monthly reviews.
+
+### Financial Intelligence & Deduplication (Milestone 5)
+
+- **Month-to-date alignment**: When inspecting the current calendar month, comparisons align days `1..today` against days `1..min(today, prevMonth.length)` in the previous month. Past completed months compare full month vs full month. Zero denominators return `null` rather than dividing by zero.
+- **Unusual spending detection**: Compares recent daily category totals (last 7 days within the month) against up to 3 completed prior months' per-entry category average. Requires at least 2 prior months with activity and 3 historical entries in that category, plus spike `>= 2.5×` average and delta `>= 500.00`.
+- **Projected month-end balance**: `Current Tracked Balance + Expected Remaining Income - Expected Remaining Recurring Expenses - Estimated Remaining Variable Expenses`. Excludes scheduled occurrences already recorded in `recurring_occurrences` (avoiding double counting generated or deleted entries) and computes daily variable spending strictly from **non-recurring** expenses (`recurring_source_type IS NULL`) across up to 3 completed prior months. Returns `INSUFFICIENT_HISTORY` instead of fabricating numbers when history is absent.
+- **Financial health indicators**: Six transparent indicators (`savingsRate`, `budgetUtilization`, `incomeVsExpenses`, `momSpendingChange`, `recurringCommitments`, `balanceComparison`) with no arbitrary numeric score.
+- **Notification deduplication**: Every proactive alert uses a deterministic `dedup_key` enforced by PostgreSQL `UNIQUE (user_id, dedup_key)`. `NotificationWriter` runs with `REQUIRES_NEW` propagation so concurrent duplicate conflicts never poison the caller's transaction.
+- **Evaluation triggers**: `BudgetAlertService` runs synchronously (best-effort) after transaction/budget/financial-profile mutations, on demand via `POST /api/v1/notifications/evaluate`, on `ApplicationReadyEvent`, and hourly via `InsightsEvaluationScheduler` (`0 15 * * * *`, after recurring generation at `0 5 * * * *`).
 
 ### Transaction-Centric MVP & Monetary Precision
 
